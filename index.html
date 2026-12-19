@@ -596,6 +596,113 @@
       color: #94a3b8;
       font-weight: 700;
     }
+    .special-banner {
+      width: 100%;
+      background: rgba(30, 41, 59, 0.96);
+      border: 1px solid #f59e0b;
+      border-radius: 12px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+    }
+    body.theme-light .special-banner {
+      background: #fffbeb;
+      border-color: #d97706;
+      color: #1e293b;
+    }
+    .special-progress-track {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: #0f172a;
+      overflow: hidden;
+    }
+    .special-progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #4ade80, #fbbf24, #f87171);
+      transition: width 0.2s ease;
+    }
+    /* 藝術濾鏡彩蛋 */
+    .filter-sketch { filter: grayscale(100%) contrast(135%); }
+    .filter-mirror { transform: scaleX(-1); }
+    .filter-vintage { filter: sepia(80%) contrast(110%) brightness(96%); }
+    /* 動態魔方相冊展示模式 */
+    .stage-card.showcase-mode {
+      position: fixed;
+      inset: 0;
+      z-index: 85;
+      border-radius: 0;
+      border: none;
+      background: radial-gradient(circle at 50% 42%, #1e293b 0%, #020617 85%);
+      justify-content: center;
+      gap: 16px;
+      padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    }
+    body.theme-light .stage-card.showcase-mode {
+      background: radial-gradient(circle at 50% 42%, #fffdf8 0%, #e7dfd0 85%);
+    }
+    .stage-card.showcase-mode .stage-zoom-row,
+    .stage-card.showcase-mode .front-twist-row,
+    .stage-card.showcase-mode .solver-panel,
+    .stage-card.showcase-mode .action-grid,
+    .stage-card.showcase-mode .action-grid-2,
+    .stage-card.showcase-mode .stage-tools-row,
+    .stage-card.showcase-mode .scramble-box,
+    .stage-card.showcase-mode .hint-tip,
+    .stage-card.showcase-mode .special-banner,
+    .stage-card.showcase-mode .arrow-strip-h,
+    .stage-card.showcase-mode .arrow-strip-v {
+      display: none !important;
+    }
+    .stage-card.showcase-mode .cube-arena {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      max-width: 96vw;
+      width: min(88vw, 420px);
+      height: min(88vw, 420px);
+    }
+    .showcase-overlay-btn {
+      position: fixed;
+      bottom: max(28px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 95;
+      padding: 10px 20px;
+      font-size: 13px;
+      font-weight: 700;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      border: 1px solid #475569;
+    }
+    .special-mode-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .special-mode-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+      text-align: left;
+      cursor: pointer;
+    }
+    body.theme-light .special-mode-item {
+      background: #f1ebe0;
+      border-color: #cbd5e1;
+      color: #1e293b;
+    }
+    .special-mode-item strong { display: block; font-size: 13px; }
+    .special-mode-item span { font-size: 11px; color: #94a3b8; }
     .confetti-canvas {
       position: fixed;
       inset: 0;
@@ -652,6 +759,19 @@
         <span style="font-size:12px; color:#94a3b8; font-weight:600;">拖曳旋轉視角・點箭頭轉動</span>
         <button type="button" id="zoomToggleBtn" class="btn" style="padding:4px 10px; font-size:12px;">🔍 放大解題</button>
       </div>
+      <div id="specialBanner" class="special-banner hidden">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <strong id="specialBannerTitle">🎮 特別模式</strong>
+          <button type="button" id="exitSpecialModeBtn" class="btn" style="padding:2px 8px; font-size:11px;">結束模式</button>
+        </div>
+        <div id="specialBannerDesc" style="color:#cbd5e1;"></div>
+        <div id="specialProgressWrap" class="special-progress-track hidden">
+          <div id="specialProgressFill" class="special-progress-fill" style="width:100%;"></div>
+        </div>
+        <div id="specialActionRow" class="hidden" style="display:flex; gap:6px;">
+          <button type="button" id="specialActionBtn" class="btn btn-gold" style="flex:1; padding:5px 8px; font-size:12px;">繼續</button>
+        </div>
+      </div>
       <div class="cube-arena">
         <div id="topArrows" class="arrow-strip-h arrow-strip-top"></div>
         <div id="leftArrows" class="arrow-strip-v arrow-strip-left"></div>
@@ -688,6 +808,7 @@
         <button type="button" id="colorModeBtn" class="pill-toggle">🎨 照片模式</button>
         <button type="button" id="coordsToggleBtn" class="pill-toggle"># 顯示編號</button>
         <button type="button" id="openCardBtn" class="pill-toggle">🎉 紀念卡</button>
+        <button type="button" id="openSpecialModesBtn" class="pill-toggle" style="border-color:#f59e0b;">🎮 特別模式</button>
       </div>
       <div class="action-grid-2">
         <button type="button" id="resetViewBtn" class="btn" style="font-size:12px;">🧭 回預設視角</button>
@@ -811,6 +932,70 @@
     </div>
   </div>
 
+  <!-- 特別模式選單彈窗 -->
+  <div id="specialModesModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:400px;">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <h3 style="margin:0; font-size:16px;">🎮 特別玩法與彩蛋模式</h3>
+        <button type="button" id="closeSpecialModesBtn" class="btn" style="padding:4px 9px;">✕</button>
+      </div>
+      <div class="special-mode-grid">
+        <button type="button" id="startBlindModeBtn" class="special-mode-item">
+          <div>
+            <strong>🙈 記憶盲解模式（10 秒記圖）</strong>
+            <span>前 10 秒記住位置，時間到變霧面問號，解開才揭曉</span>
+          </div>
+          <span>▶</span>
+        </button>
+        <button type="button" id="startChallengeModeBtn" class="special-mode-item">
+          <div>
+            <strong id="challengeBtnTitle">🔥 步數限制闖關（極限挑戰）</strong>
+            <span>每關限定步數內還原，成功自動解鎖下一關</span>
+          </div>
+          <span>▶</span>
+        </button>
+        <button type="button" id="startDuelModeBtn" class="special-mode-item">
+          <div>
+            <strong>⚔️ 雙人對戰／接力計時</strong>
+            <span>同一組打亂開局，玩家 1 與玩家 2 輪流比拚時間與步數</span>
+          </div>
+          <span>▶</span>
+        </button>
+        <button type="button" id="startShowcaseModeBtn" class="special-mode-item">
+          <div>
+            <strong>🎞 動態魔方相冊展示</strong>
+            <span>全螢幕緩慢自動旋轉六面畫作，當作桌面擺飾</span>
+          </div>
+          <span>▶</span>
+        </button>
+        <button type="button" id="cycleArtFilterBtn" class="special-mode-item">
+          <div>
+            <strong id="artFilterBtnTitle">🎨 藝術濾鏡彩蛋：原圖</strong>
+            <span>點擊切換：原圖 → 黑白素描 → 左右鏡像 → 復古泛黃</span>
+          </div>
+          <span>↻</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 雙人對戰結果彈窗 -->
+  <div id="duelResultModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:360px; text-align:center;">
+      <h3 style="margin:0; font-size:18px;">⚔️ 雙人對戰結果</h3>
+      <div id="duelWinnerText" style="font-size:16px; font-weight:800; color:#fbbf24;"></div>
+      <table class="records-table">
+        <thead><tr><th>玩家</th><th>完成時間</th><th>步數</th></tr></thead>
+        <tbody id="duelResultBody"></tbody>
+      </table>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button type="button" id="duelRematchBtn" class="btn btn-primary">再戰一局</button>
+        <button type="button" id="closeDuelResultBtn" class="btn">返回</button>
+      </div>
+    </div>
+  </div>
+
+  <button type="button" id="exitShowcaseBtn" class="showcase-overlay-btn hidden">✕ 結束動態展示</button>
   <canvas id="confettiCanvas" class="confetti-canvas hidden"></canvas>
   <div id="toast" class="toast hidden"></div>
 
@@ -834,6 +1019,44 @@
     const STORAGE_SIZE_KEY = "vangogh_cube_size_v1";
     const STORAGE_RECORDS_KEY = "vangogh_cube_records_v1";
     const STORAGE_PREFS_KEY = "vangogh_cube_prefs_v1";
+
+    const STORAGE_CHALLENGE_KEY = "vangogh_cube_challenge_stage_v1";
+    const CHALLENGE_STAGES = [
+      { stage: 1, scramble: 2, limit: 4 },
+      { stage: 2, scramble: 3, limit: 6 },
+      { stage: 3, scramble: 4, limit: 8 },
+      { stage: 4, scramble: 5, limit: 12 },
+      { stage: 5, scramble: 7, limit: 18 },
+      { stage: 6, scramble: 9, limit: 25 },
+      { stage: 7, scramble: 12, limit: 35 },
+      { stage: 8, scramble: 15, limit: 45 }
+    ];
+    const ART_FILTERS = [
+      { id: "normal", label: "原圖", cls: "" },
+      { id: "sketch", label: "黑白素描", cls: "filter-sketch" },
+      { id: "mirror", label: "左右鏡像", cls: "filter-mirror" },
+      { id: "vintage", label: "復古泛黃", cls: "filter-vintage" }
+    ];
+    let artFilterIdx = 0;
+
+    // 盲解 / 闖關 / 雙人對戰 / 展示模式狀態
+    let activeSpecialMode = null; // null | "blind" | "challenge" | "duel"
+    let blindCovered = false;
+    let blindTimerId = null;
+    let blindRemainSec = 0;
+
+    let challengeStageIdx = (() => {
+      try { return Math.min(CHALLENGE_STAGES.length - 1, Math.max(0, Number(localStorage.getItem(STORAGE_CHALLENGE_KEY)) || 0)); } catch (e) { return 0; }
+    })();
+    let challengeLimit = 0;
+    let challengeFailed = false;
+
+    let duelTurn = 1; // 1 or 2
+    let duelScrambleSeq = [];
+    let duelP1 = null;
+    let duelP2 = null;
+
+    let showcaseRafId = null;
 
     const MACARON_FACE_COLORS = {
       py: "#fafaf9", // 奶油白
@@ -1680,7 +1903,16 @@
       const lineW = cubeSize >= 8 ? 0.55 : (cubeSize >= 6 ? 0.75 : (cubeSize >= 5 ? 1.0 : (cubeSize === 4 ? 1.2 : 1.5)));
       for (const q of quads) {
         const img = faceImages[q.st.src];
-        if (prefs.colorMode === "photo" && img && img.complete && img.naturalWidth > 0) {
+        if (blindCovered) {
+          cubeCtx.beginPath();
+          cubeCtx.moveTo(q.dTL[0], q.dTL[1]);
+          cubeCtx.lineTo(q.dTR[0], q.dTR[1]);
+          cubeCtx.lineTo(q.dBR[0], q.dBR[1]);
+          cubeCtx.lineTo(q.dBL[0], q.dBL[1]);
+          cubeCtx.closePath();
+          cubeCtx.fillStyle = "#334155";
+          cubeCtx.fill();
+        } else if (prefs.colorMode === "photo" && img && img.complete && img.naturalWidth > 0) {
           const tileW = img.naturalWidth / cubeSize;
           const tileH = img.naturalHeight / cubeSize;
           const sx0 = q.st.c * tileW;
@@ -1710,7 +1942,16 @@
         cubeCtx.strokeStyle = "#0f172a";
         cubeCtx.stroke();
 
-        if (prefs.showCoords) {
+        if (blindCovered) {
+          const mx = (q.dTL[0] + q.dTR[0] + q.dBR[0] + q.dBL[0]) / 4;
+          const my = (q.dTL[1] + q.dTR[1] + q.dBR[1] + q.dBL[1]) / 4;
+          const fSize = Math.max(8, Math.round((w / cubeSize) * 0.24));
+          cubeCtx.font = `bold ${fSize}px -apple-system, sans-serif`;
+          cubeCtx.textAlign = "center";
+          cubeCtx.textBaseline = "middle";
+          cubeCtx.fillStyle = "#94a3b8";
+          cubeCtx.fillText("?", mx, my);
+        } else if (prefs.showCoords) {
           const mx = (q.dTL[0] + q.dTR[0] + q.dBR[0] + q.dBL[0]) / 4;
           const my = (q.dTL[1] + q.dTR[1] + q.dBR[1] + q.dBL[1]) / 4;
           const fSize = Math.max(7, Math.round((w / cubeSize) * 0.2));
@@ -1817,7 +2058,17 @@
           const d = dot3(st.v, nf.fv);
 
           const img = faceImages[st.src];
-          if (prefs.colorMode === "photo" && img && img.complete && img.naturalWidth > 0) {
+          if (blindCovered) {
+            liveNetCtx.fillStyle = "#334155";
+            liveNetCtx.fillRect(fx + col * tileSize, fy + row * tileSize, tileSize, tileSize);
+            if (tileSize >= 12) {
+              liveNetCtx.font = `bold ${Math.max(8, Math.round(tileSize * 0.45))}px -apple-system, sans-serif`;
+              liveNetCtx.textAlign = "center";
+              liveNetCtx.textBaseline = "middle";
+              liveNetCtx.fillStyle = "#94a3b8";
+              liveNetCtx.fillText("?", cx, cy);
+            }
+          } else if (prefs.colorMode === "photo" && img && img.complete && img.naturalWidth > 0) {
             const srcTileW = img.naturalWidth / cubeSize;
             const srcTileH = img.naturalHeight / cubeSize;
             liveNetCtx.save();
@@ -1840,7 +2091,7 @@
             liveNetCtx.fillRect(fx + col * tileSize, fy + row * tileSize, tileSize, tileSize);
           }
 
-          if (prefs.showCoords && tileSize >= 10) {
+          if (!blindCovered && prefs.showCoords && tileSize >= 10) {
             const num = st.r * cubeSize + st.c + 1;
             const nfs = Math.max(6, Math.round(tileSize * 0.42));
             liveNetCtx.font = `bold ${nfs}px -apple-system, sans-serif`;
@@ -2023,6 +2274,7 @@
     // 執行轉動動畫
     function triggerMove(move, options = {}) {
       if (activeAnim) return;
+      if (activeSpecialMode === "challenge" && challengeFailed && options.countAsUser) return;
       const { recordHistory = true, countAsUser = true, onDone = null } = options;
       playClickSound();
       if (countAsUser) startSolveTimerIfNeeded();
@@ -2046,12 +2298,35 @@
           drawCube();
           updateStatusUI();
           saveState();
+          if (activeSpecialMode === "challenge") {
+            updateSpecialBannerUI();
+            if (!isCubeSolved() && userMoveCount >= challengeLimit) {
+              challengeFailed = true;
+              pauseSolveTimer();
+              updateSpecialBannerUI();
+              showToast("步數用完了！再試一次吧");
+            }
+          }
           if (isCubeSolved()) {
             stopSolver();
+            blindCovered = false;
+            if (blindTimerId) { clearInterval(blindTimerId); blindTimerId = null; }
             playWinSound();
             launchConfetti();
-            recordSolveIfEligible();
-            showToast("🎉 太棒了！六面已完全還原！");
+            drawCube();
+            if (activeSpecialMode === "duel") {
+              handleDuelSolved();
+            } else if (activeSpecialMode === "challenge") {
+              handleChallengeSolved();
+            } else {
+              if (activeSpecialMode === "blind") {
+                showToast("🎉 神記憶！盲解成功並揭曉全圖！");
+                exitSpecialMode();
+              } else {
+                showToast("🎉 太棒了！六面已完全還原！");
+              }
+              recordSolveIfEligible();
+            }
           }
           if (onDone) onDone();
         }
@@ -2952,6 +3227,249 @@
     window.addEventListener("pagehide", pauseSolveTimer);
 
     applyPrefsToUI();
+
+    // === 特別模式控制邏輯 ===
+    const specialModesModal = document.getElementById("specialModesModal");
+    const specialBanner = document.getElementById("specialBanner");
+    const specialBannerTitle = document.getElementById("specialBannerTitle");
+    const specialBannerDesc = document.getElementById("specialBannerDesc");
+    const specialProgressWrap = document.getElementById("specialProgressWrap");
+    const specialProgressFill = document.getElementById("specialProgressFill");
+    const specialActionRow = document.getElementById("specialActionRow");
+    const specialActionBtn = document.getElementById("specialActionBtn");
+    const exitShowcaseBtn = document.getElementById("exitShowcaseBtn");
+
+    function updateSpecialBannerUI() {
+      if (!activeSpecialMode) {
+        specialBanner.classList.add("hidden");
+        return;
+      }
+      specialBanner.classList.remove("hidden");
+      specialProgressWrap.classList.add("hidden");
+      specialActionRow.classList.add("hidden");
+
+      if (activeSpecialMode === "blind") {
+        specialBannerTitle.textContent = "🙈 記憶盲解模式";
+        if (!blindCovered) {
+          specialBannerDesc.textContent = `快記住六面位置！還有 ${blindRemainSec} 秒畫面將變成問號霧面`;
+        } else {
+          specialBannerDesc.textContent = "已進入盲解！靠記憶還原六面後將自動揭曉全圖";
+        }
+      } else if (activeSpecialMode === "challenge") {
+        const st = CHALLENGE_STAGES[challengeStageIdx];
+        const left = Math.max(0, challengeLimit - userMoveCount);
+        specialBannerTitle.textContent = `🔥 闖關模式：第 ${st.stage} 關`;
+        specialProgressWrap.classList.remove("hidden");
+        const pct = Math.max(0, Math.min(100, (left / Math.max(1, challengeLimit)) * 100));
+        specialProgressFill.style.width = `${pct}%`;
+        if (challengeFailed) {
+          specialBannerDesc.textContent = `步數已用完（限 ${challengeLimit} 步），再挑戰一次！`;
+          specialActionRow.classList.remove("hidden");
+          specialActionBtn.textContent = "🔁 重試本關";
+        } else {
+          specialBannerDesc.textContent = `剩餘 ${left} / ${challengeLimit} 步`;
+        }
+      } else if (activeSpecialMode === "duel") {
+        specialBannerTitle.textContent = `⚔️ 雙人對戰：玩家 ${duelTurn} 回合`;
+        specialBannerDesc.textContent = duelTurn === 1
+          ? "玩家 1 還原後，將自動重設同一題交給玩家 2"
+          : `玩家 1 成績：${formatTimer(duelP1.timeMs)}・${duelP1.moves} 步`;
+      }
+    }
+
+    function exitSpecialMode() {
+      if (blindTimerId) { clearInterval(blindTimerId); blindTimerId = null; }
+      blindCovered = false;
+      activeSpecialMode = null;
+      challengeFailed = false;
+      updateSpecialBannerUI();
+      drawCube();
+    }
+
+    function applyArtFilter() {
+      const f = ART_FILTERS[artFilterIdx];
+      const allCls = ART_FILTERS.map((x) => x.cls).filter(Boolean);
+      cubeCanvas.classList.remove(...allCls);
+      liveNetCanvas.classList.remove(...allCls);
+      if (f.cls) {
+        cubeCanvas.classList.add(f.cls);
+        liveNetCanvas.classList.add(f.cls);
+      }
+      document.getElementById("artFilterBtnTitle").textContent = `🎨 藝術濾鏡彩蛋：${f.label}`;
+    }
+
+    function startBlindMode() {
+      exitSpecialMode();
+      specialModesModal.classList.add("hidden");
+      activeSpecialMode = "blind";
+      blindCovered = false;
+      blindRemainSec = 10;
+      scrambleCube(cubeSize >= 4 ? 12 : 8);
+      updateSpecialBannerUI();
+      blindTimerId = setInterval(() => {
+        blindRemainSec -= 1;
+        if (blindRemainSec <= 0) {
+          clearInterval(blindTimerId);
+          blindTimerId = null;
+          blindCovered = true;
+          drawCube();
+          showToast("時間到！開始盲解！");
+        }
+        updateSpecialBannerUI();
+      }, 1000);
+    }
+
+    function startChallengeStage(idx) {
+      exitSpecialMode();
+      specialModesModal.classList.add("hidden");
+      challengeStageIdx = Math.min(CHALLENGE_STAGES.length - 1, Math.max(0, idx));
+      const st = CHALLENGE_STAGES[challengeStageIdx];
+      activeSpecialMode = "challenge";
+      challengeLimit = st.limit;
+      challengeFailed = false;
+      scrambleCube(st.scramble);
+      updateSpecialBannerUI();
+      showToast(`第 ${st.stage} 關開始！限 ${st.limit} 步內還原`);
+    }
+
+    function handleChallengeSolved() {
+      const st = CHALLENGE_STAGES[challengeStageIdx];
+      pauseSolveTimer();
+      solveEligible = false;
+      if (challengeStageIdx < CHALLENGE_STAGES.length - 1) {
+        challengeStageIdx += 1;
+        try { localStorage.setItem(STORAGE_CHALLENGE_KEY, String(challengeStageIdx)); } catch (e) {}
+        document.getElementById("challengeBtnTitle").textContent = `🔥 步數限制闖關（目前第 ${challengeStageIdx + 1} 關）`;
+        specialBannerTitle.textContent = `🎉 第 ${st.stage} 關過關！`;
+        specialBannerDesc.textContent = `只用了 ${userMoveCount} 步（限 ${st.limit} 步）`;
+        specialActionRow.classList.remove("hidden");
+        specialActionBtn.textContent = `▶ 挑戰第 ${CHALLENGE_STAGES[challengeStageIdx].stage} 關`;
+      } else {
+        specialBannerTitle.textContent = "👑 恭喜全關卡制霸！";
+        specialBannerDesc.textContent = "你已成功通過所有步數限制挑戰！";
+        specialActionRow.classList.remove("hidden");
+        specialActionBtn.textContent = "🔁 從第 1 關重玩";
+      }
+    }
+
+    function startDuelMode() {
+      exitSpecialMode();
+      specialModesModal.classList.add("hidden");
+      activeSpecialMode = "duel";
+      duelTurn = 1;
+      duelP1 = null;
+      duelP2 = null;
+      scrambleCube(cubeSize >= 4 ? 14 : 10);
+      duelScrambleSeq = lastScrambleMoves.slice();
+      updateSpecialBannerUI();
+      showToast("玩家 1 先開始！轉動第一步開始計時");
+    }
+
+    function handleDuelSolved() {
+      const timeMs = getCurrentElapsedMs();
+      pauseSolveTimer();
+      solveEligible = false;
+      if (duelTurn === 1) {
+        duelP1 = { timeMs, moves: userMoveCount };
+        duelTurn = 2;
+        specialBannerTitle.textContent = "⚔️ 玩家 1 完成！";
+        specialBannerDesc.textContent = `成績：${formatTimer(timeMs)}・${userMoveCount} 步，準備交給玩家 2`;
+        specialActionRow.classList.remove("hidden");
+        specialActionBtn.textContent = "▶ 換玩家 2 開始同一題";
+      } else {
+        duelP2 = { timeMs, moves: userMoveCount };
+        const p1Win = duelP1.timeMs < duelP2.timeMs || (duelP1.timeMs === duelP2.timeMs && duelP1.moves <= duelP2.moves);
+        document.getElementById("duelWinnerText").textContent = p1Win ? "🏆 玩家 1 獲勝！" : "🏆 玩家 2 獲勝！";
+        document.getElementById("duelResultBody").innerHTML = `
+          <tr><td><strong>玩家 1</strong></td><td>${formatTimer(duelP1.timeMs)}</td><td>${duelP1.moves} 步</td></tr>
+          <tr><td><strong>玩家 2</strong></td><td>${formatTimer(duelP2.timeMs)}</td><td>${duelP2.moves} 步</td></tr>
+        `;
+        document.getElementById("duelResultModal").classList.remove("hidden");
+        exitSpecialMode();
+      }
+    }
+
+    function startShowcaseMode() {
+      specialModesModal.classList.add("hidden");
+      stageCard.classList.remove("zoom-mode");
+      stageCard.classList.add("showcase-mode");
+      exitShowcaseBtn.classList.remove("hidden");
+      cubeCanvas.width = 460;
+      cubeCanvas.height = 460;
+      if (showcaseRafId) cancelAnimationFrame(showcaseRafId);
+      let lastT = performance.now();
+      function spin(now) {
+        const dt = Math.min(50, now - lastT) / 1000;
+        lastT = now;
+        viewMat = matMul(rotYMat(dt * 0.65), matMul(rotXMat(Math.sin(now * 0.0005) * dt * 0.28), viewMat));
+        drawCube();
+        showcaseRafId = requestAnimationFrame(spin);
+      }
+      showcaseRafId = requestAnimationFrame(spin);
+    }
+
+    function stopShowcaseMode() {
+      if (showcaseRafId) { cancelAnimationFrame(showcaseRafId); showcaseRafId = null; }
+      stageCard.classList.remove("showcase-mode");
+      exitShowcaseBtn.classList.add("hidden");
+      cubeCanvas.width = 280;
+      cubeCanvas.height = 280;
+      drawCube();
+    }
+
+    document.getElementById("openSpecialModesBtn").addEventListener("click", () => {
+      document.getElementById("challengeBtnTitle").textContent = `🔥 步數限制闖關（目前第 ${challengeStageIdx + 1} 關）`;
+      specialModesModal.classList.remove("hidden");
+    });
+    document.getElementById("closeSpecialModesBtn").addEventListener("click", () => {
+      specialModesModal.classList.add("hidden");
+    });
+    document.getElementById("exitSpecialModeBtn").addEventListener("click", exitSpecialMode);
+    document.getElementById("startBlindModeBtn").addEventListener("click", startBlindMode);
+    document.getElementById("startChallengeModeBtn").addEventListener("click", () => startChallengeStage(challengeStageIdx));
+    document.getElementById("startDuelModeBtn").addEventListener("click", startDuelMode);
+    document.getElementById("startShowcaseModeBtn").addEventListener("click", startShowcaseMode);
+    exitShowcaseBtn.addEventListener("click", stopShowcaseMode);
+    document.getElementById("cycleArtFilterBtn").addEventListener("click", () => {
+      artFilterIdx = (artFilterIdx + 1) % ART_FILTERS.length;
+      applyArtFilter();
+      showToast(`已切換濾鏡：${ART_FILTERS[artFilterIdx].label}`);
+    });
+    specialActionBtn.addEventListener("click", () => {
+      if (activeSpecialMode === "challenge") {
+        if (challengeFailed) {
+          startChallengeStage(challengeStageIdx);
+        } else if (isCubeSolved()) {
+          if (challengeStageIdx >= CHALLENGE_STAGES.length - 1 && specialActionBtn.textContent.includes("第 1 關")) {
+            startChallengeStage(0);
+          } else {
+            startChallengeStage(challengeStageIdx);
+          }
+        }
+      } else if (activeSpecialMode === "duel" && duelTurn === 2) {
+        const saved = duelScrambleSeq.slice();
+        createSolvedCube(cubeSize);
+        for (const m of saved) { applyMoveInstant(m); pushToHistory(m); }
+        lastScrambleMoves = saved;
+        lastScrambleFormula = formatScrambleMoves(saved);
+        resetSolveTimer();
+        solveEligible = true;
+        userMoveCount = 0;
+        specialActionRow.classList.add("hidden");
+        updateScrambleBoxUI();
+        updateSpecialBannerUI();
+        updateStatusUI();
+        drawCube();
+        showToast("換玩家 2 開始！同一組題目計時！");
+      }
+    });
+    document.getElementById("duelRematchBtn").addEventListener("click", () => {
+      document.getElementById("duelResultModal").classList.add("hidden");
+      startDuelMode();
+    });
+    document.getElementById("closeDuelResultBtn").addEventListener("click", () => {
+      document.getElementById("duelResultModal").classList.add("hidden");
+    });
 
     // 初始化：若有未完成進度就自動接續
     sizeSelect.value = String(cubeSize);
