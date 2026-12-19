@@ -703,6 +703,53 @@
     }
     .special-mode-item strong { display: block; font-size: 13px; }
     .special-mode-item span { font-size: 11px; color: #94a3b8; }
+    .macro-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .macro-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+    }
+    body.theme-light .macro-row {
+      background: #f1ebe0;
+      border-color: #cbd5e1;
+    }
+    .macro-meta {
+      min-width: 0;
+      flex: 1;
+    }
+    .macro-meta strong { display: block; font-size: 13px; }
+    .macro-meta code {
+      display: block;
+      font-size: 11px;
+      color: #93c5fd;
+      word-break: break-word;
+    }
+    body.theme-light .macro-meta code { color: #2563eb; }
+    .input-box {
+      width: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 13px;
+    }
+    body.theme-light .input-box {
+      background: #ffffff;
+      color: #1e293b;
+      border-color: #cbd5e1;
+    }
     .confetti-canvas {
       position: fixed;
       inset: 0;
@@ -808,6 +855,8 @@
         <button type="button" id="colorModeBtn" class="pill-toggle">🎨 照片模式</button>
         <button type="button" id="coordsToggleBtn" class="pill-toggle"># 顯示編號</button>
         <button type="button" id="openCardBtn" class="pill-toggle">🎉 紀念卡</button>
+        <button type="button" id="materialToggleBtn" class="pill-toggle">🧊 經典材質</button>
+        <button type="button" id="openMacrosBtn" class="pill-toggle">📚 公式本</button>
         <button type="button" id="openSpecialModesBtn" class="pill-toggle" style="border-color:#f59e0b;">🎮 特別模式</button>
       </div>
       <div class="action-grid-2">
@@ -991,6 +1040,25 @@
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <button type="button" id="duelRematchBtn" class="btn btn-primary">再戰一局</button>
         <button type="button" id="closeDuelResultBtn" class="btn">返回</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 公式筆記本／一鍵執行巨集彈窗 -->
+  <div id="macrosModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:400px; max-height:90dvh; overflow-y:auto;">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <h3 style="margin:0; font-size:16px;">📚 公式筆記本（一鍵慢動作執行）</h3>
+        <button type="button" id="closeMacrosBtn" class="btn" style="padding:4px 9px;">✕</button>
+      </div>
+      <p style="margin:0; font-size:11px; color:#94a3b8;">
+        支援標準記號 <code>U D R L F B</code>（可加 <code>'</code> 反向或 <code>2</code> 轉兩次），會以目前視角的外層慢動作演示。
+      </p>
+      <div id="macroList" class="macro-list"></div>
+      <div style="display:flex; flex-direction:column; gap:6px; border-top:1px solid #334155; padding-top:10px;">
+        <input id="macroNameInput" type="text" class="input-box" placeholder="公式名稱（例如：我的換角）" maxlength="20" />
+        <input id="macroSeqInput" type="text" class="input-box" placeholder="步驟（例如：R U R' U'）" />
+        <button type="button" id="addMacroBtn" class="btn btn-primary" style="width:100%;">＋ 儲存自訂公式</button>
       </div>
     </div>
   </div>
@@ -1227,10 +1295,11 @@
           muted: Boolean(p.muted),
           theme: p.theme === "light" ? "light" : "dark",
           colorMode: p.colorMode === "macaron" ? "macaron" : "photo",
-          showCoords: Boolean(p.showCoords)
+          showCoords: Boolean(p.showCoords),
+          material: ["classic", "rounded", "glass", "wood"].includes(p.material) ? p.material : "classic"
         };
       } catch (e) {
-        return { muted: false, theme: "dark", colorMode: "photo", showCoords: false };
+        return { muted: false, theme: "dark", colorMode: "photo", showCoords: false, material: "classic" };
       }
     })();
     let records = (() => {
@@ -1447,6 +1516,12 @@
       }
       if (coordBtn) {
         coordBtn.classList.toggle("active", prefs.showCoords);
+      }
+      const matBtn = document.getElementById("materialToggleBtn");
+      if (matBtn) {
+        const matLabels = { classic: "🧊 經典材質", rounded: "⚪ 圓角貼紙", glass: "💎 玻璃透視", wood: "🪵 木質邊框" };
+        matBtn.textContent = matLabels[prefs.material] || "🧊 經典材質";
+        matBtn.classList.toggle("active", prefs.material !== "classic");
       }
     }
 
@@ -1879,7 +1954,7 @@
           const ax = pTR[0] - pTL[0], ay = pTR[1] - pTL[1];
           const bx = pBL[0] - pTL[0], by = pBL[1] - pTL[1];
           const crossZ = ax * by - ay * bx;
-          if (crossZ >= 0) continue;
+          if (prefs.material !== "glass" && crossZ >= 0) continue;
 
           const avgZ = (pTL[2] + pTR[2] + pBR[2] + pBL[2]) / 4;
           const proj = (p) => {
@@ -1901,7 +1976,18 @@
       quads.sort((a, b) => a.avgZ - b.avgZ);
 
       const lineW = cubeSize >= 8 ? 0.55 : (cubeSize >= 6 ? 0.75 : (cubeSize >= 5 ? 1.0 : (cubeSize === 4 ? 1.2 : 1.5)));
+      const isGlass = prefs.material === "glass";
+      const isRounded = prefs.material === "rounded";
+      const isWood = prefs.material === "wood";
+      const borderCol = isWood ? "#5c3a21" : (isGlass ? "rgba(226,232,240,0.55)" : "#0f172a");
+      const effLineW = isWood ? lineW + 1.4 : (isRounded ? lineW + 0.9 : lineW);
+
       for (const q of quads) {
+        cubeCtx.save();
+        if (isGlass) cubeCtx.globalAlpha = 0.62;
+        if (isRounded) {
+          cubeCtx.lineJoin = "round";
+        }
         const img = faceImages[q.st.src];
         if (blindCovered) {
           cubeCtx.beginPath();
@@ -1938,9 +2024,10 @@
         cubeCtx.lineTo(q.dBR[0], q.dBR[1]);
         cubeCtx.lineTo(q.dBL[0], q.dBL[1]);
         cubeCtx.closePath();
-        cubeCtx.lineWidth = lineW;
-        cubeCtx.strokeStyle = "#0f172a";
+        cubeCtx.lineWidth = effLineW;
+        cubeCtx.strokeStyle = borderCol;
         cubeCtx.stroke();
+        cubeCtx.restore();
 
         if (blindCovered) {
           const mx = (q.dTL[0] + q.dTR[0] + q.dBR[0] + q.dBL[0]) / 4;
@@ -3469,6 +3556,173 @@
     });
     document.getElementById("closeDuelResultBtn").addEventListener("click", () => {
       document.getElementById("duelResultModal").classList.add("hidden");
+    });
+
+    // === 材質切換與公式筆記本／一鍵巨集 ===
+    const MATERIAL_ORDER = ["classic", "rounded", "glass", "wood"];
+    document.getElementById("materialToggleBtn").addEventListener("click", () => {
+      const idx = MATERIAL_ORDER.indexOf(prefs.material);
+      prefs.material = MATERIAL_ORDER[(idx + 1) % MATERIAL_ORDER.length];
+      savePrefs();
+      applyPrefsToUI();
+      drawCube();
+      const names = { classic: "經典深框", rounded: "圓角貼紙", glass: "玻璃半透明", wood: "木質復古邊框" };
+      showToast(`已切換外觀：${names[prefs.material]}`);
+    });
+
+    const STORAGE_MACROS_KEY = "vangogh_cube_macros_v1";
+    const DEFAULT_MACROS = [
+      { id: "d1", name: "右手四步 (Sexy Move)", seq: "R U R' U'", builtin: true },
+      { id: "d2", name: "左手四步", seq: "L' U' L U", builtin: true },
+      { id: "d3", name: "Sune 頂層轉角", seq: "R U R' U R U2 R'", builtin: true },
+      { id: "d4", name: "頂層十字公式", seq: "F R U R' U' F'", builtin: true },
+      { id: "d5", name: "換角公式", seq: "U R U' L' U R' U' L", builtin: true }
+    ];
+    let customMacros = (() => {
+      try {
+        const arr = JSON.parse(localStorage.getItem(STORAGE_MACROS_KEY) || "[]");
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) { return []; }
+    })();
+    function saveCustomMacros() {
+      try { localStorage.setItem(STORAGE_MACROS_KEY, JSON.stringify(customMacros)); } catch (e) {}
+    }
+
+    function parseMacroSequence(seqStr) {
+      const tokens = seqStr.toUpperCase().trim().split(/\s+/).filter(Boolean);
+      const out = [];
+      for (const tok of tokens) {
+        const m = tok.match(/^([UDRLFB])(['2]?)$/);
+        if (!m) return null;
+        const base = m[1], mod = m[2];
+        const times = mod === "2" ? 2 : 1;
+        const inv = mod === "'";
+        for (let i = 0; i < times; i++) out.push(inv ? base + "'" : base);
+      }
+      return out.length > 0 ? out : null;
+    }
+
+    function resolveMacroTokenForCurrentView(tok) {
+      const b = tok[0];
+      const inv = tok.endsWith("'");
+      const max = cubeSize - 1;
+      function axisObjToVec(a) {
+        const v = [0, 0, 0];
+        v[a.axis === "x" ? 0 : (a.axis === "y" ? 1 : 2)] = a.sign;
+        return v;
+      }
+      function pickDir(axis, testVec, wantVec) {
+        const p = rotateDirVec90(testVec, axis, 1);
+        return (p[0]*wantVec[0] + p[1]*wantVec[1] + p[2]*wantVec[2]) > 0 ? 1 : -1;
+      }
+      const wR = viewerToWorldAxis(1, 0, 0);
+      const wU = viewerToWorldAxis(0, 1, 0);
+      const wF = viewerToWorldAxis(0, 0, 1);
+      const rV = axisObjToVec(wR), uV = axisObjToVec(wU), fV = axisObjToVec(wF);
+      const neg = (v) => [-v[0], -v[1], -v[2]];
+
+      let def;
+      if (b === "U") def = { axis: wU.axis, layer: wU.sign > 0 ? max : 0, dir: pickDir(wU.axis, fV, neg(rV)) };
+      else if (b === "D") def = { axis: wU.axis, layer: wU.sign > 0 ? 0 : max, dir: pickDir(wU.axis, fV, rV) };
+      else if (b === "R") def = { axis: wR.axis, layer: wR.sign > 0 ? max : 0, dir: pickDir(wR.axis, fV, uV) };
+      else if (b === "L") def = { axis: wR.axis, layer: wR.sign > 0 ? 0 : max, dir: pickDir(wR.axis, fV, neg(uV)) };
+      else if (b === "F") def = { axis: wF.axis, layer: wF.sign > 0 ? max : 0, dir: pickDir(wF.axis, uV, rV) };
+      else def = { axis: wF.axis, layer: wF.sign > 0 ? 0 : max, dir: pickDir(wF.axis, uV, neg(rV)) };
+
+      return { axis: def.axis, layer: def.layer, dir: inv ? -def.dir : def.dir };
+    }
+
+    let macroTimerId = null;
+    function runMacroSequence(seqStr, name) {
+      const tokens = parseMacroSequence(seqStr);
+      if (!tokens) { showToast("公式格式有誤，請使用 U D R L F B"); return; }
+      if (macroTimerId) { clearInterval(macroTimerId); macroTimerId = null; }
+      const moves = tokens.map(resolveMacroTokenForCurrentView);
+      document.getElementById("macrosModal").classList.add("hidden");
+      stopSolver();
+      let idx = 0;
+      showToast(`開始慢動作執行：${name}`);
+      macroTimerId = setInterval(() => {
+        if (idx >= moves.length) {
+          clearInterval(macroTimerId);
+          macroTimerId = null;
+          return;
+        }
+        if (!activeAnim) {
+          const mv = moves[idx++];
+          triggerMove(mv, { recordHistory: true, countAsUser: true });
+        }
+      }, 260);
+    }
+
+    function renderMacroList() {
+      const listEl = document.getElementById("macroList");
+      listEl.innerHTML = "";
+      const all = [...DEFAULT_MACROS, ...customMacros];
+      for (const m of all) {
+        const row = document.createElement("div");
+        row.className = "macro-row";
+        const meta = document.createElement("div");
+        meta.className = "macro-meta";
+        const title = document.createElement("strong");
+        title.textContent = m.name;
+        const code = document.createElement("code");
+        code.textContent = m.seq;
+        meta.appendChild(title);
+        meta.appendChild(code);
+
+        const acts = document.createElement("div");
+        acts.style.display = "flex";
+        acts.style.gap = "4px";
+        const runBtn = document.createElement("button");
+        runBtn.type = "button";
+        runBtn.className = "btn btn-gold";
+        runBtn.style.padding = "5px 8px";
+        runBtn.style.fontSize = "11px";
+        runBtn.textContent = "▶ 執行";
+        runBtn.addEventListener("click", () => runMacroSequence(m.seq, m.name));
+        acts.appendChild(runBtn);
+
+        if (!m.builtin) {
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn";
+          delBtn.style.padding = "5px 7px";
+          delBtn.style.fontSize = "11px";
+          delBtn.textContent = "🗑";
+          delBtn.addEventListener("click", () => {
+            customMacros = customMacros.filter((x) => x.id !== m.id);
+            saveCustomMacros();
+            renderMacroList();
+          });
+          acts.appendChild(delBtn);
+        }
+        row.appendChild(meta);
+        row.appendChild(acts);
+        listEl.appendChild(row);
+      }
+    }
+
+    document.getElementById("openMacrosBtn").addEventListener("click", () => {
+      renderMacroList();
+      document.getElementById("macrosModal").classList.remove("hidden");
+    });
+    document.getElementById("closeMacrosBtn").addEventListener("click", () => {
+      document.getElementById("macrosModal").classList.add("hidden");
+    });
+    document.getElementById("addMacroBtn").addEventListener("click", () => {
+      const name = document.getElementById("macroNameInput").value.trim() || "自訂公式";
+      const seq = document.getElementById("macroSeqInput").value.trim().toUpperCase();
+      if (!parseMacroSequence(seq)) {
+        showToast("請輸入有效步驟（例：R U R' U'）");
+        return;
+      }
+      customMacros.push({ id: "c_" + Date.now(), name, seq, builtin: false });
+      saveCustomMacros();
+      document.getElementById("macroNameInput").value = "";
+      document.getElementById("macroSeqInput").value = "";
+      renderMacroList();
+      showToast(`已儲存「${name}」`);
     });
 
     // 初始化：若有未完成進度就自動接續
