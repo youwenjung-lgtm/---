@@ -475,6 +475,135 @@
       white-space: nowrap;
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
     }
+    /* 護眼淺色主題 */
+    body.theme-light {
+      background: #f5f1e8;
+      color: #1e293b;
+    }
+    body.theme-light .top-bar,
+    body.theme-light .status-banner,
+    body.theme-light .stage-card,
+    body.theme-light .section-card,
+    body.theme-light .modal-card {
+      background: #fffdf8;
+      border-color: #d6cfc2;
+      color: #1e293b;
+    }
+    body.theme-light .btn,
+    body.theme-light .size-select,
+    body.theme-light .arrow-btn,
+    body.theme-light .solver-panel,
+    body.theme-light .scramble-box {
+      background: #f1ebe0;
+      border-color: #cbd5e1;
+      color: #1e293b;
+    }
+    body.theme-light .btn-primary {
+      background: #2563eb;
+      border-color: #1d4ed8;
+      color: #ffffff;
+    }
+    body.theme-light .btn-gold {
+      background: #d97706;
+      border-color: #b45309;
+      color: #ffffff;
+    }
+    body.theme-light .cube-canvas {
+      background: radial-gradient(circle at 50% 42%, #ffffff 0%, #e7dfd0 82%);
+    }
+    body.theme-light .stage-card.zoom-mode {
+      background: #f5f1e8;
+    }
+    body.theme-light .hint-tip,
+    body.theme-light .scramble-box {
+      color: #475569;
+    }
+    body.theme-light .records-table th,
+    body.theme-light .records-table td {
+      border-bottom-color: #e2e8f0;
+      color: #1e293b;
+    }
+    .icon-btn {
+      padding: 6px 8px;
+      font-size: 13px;
+      min-width: 34px;
+    }
+    .stage-tools-row {
+      display: flex;
+      gap: 6px;
+      width: 100%;
+      flex-wrap: wrap;
+    }
+    .pill-toggle {
+      flex: 1;
+      min-width: 82px;
+      padding: 6px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      border-radius: 999px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    .pill-toggle.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #ffffff;
+    }
+    body.theme-light .pill-toggle {
+      background: #f1ebe0;
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+    body.theme-light .pill-toggle.active {
+      background: #2563eb;
+      border-color: #1d4ed8;
+      color: #ffffff;
+    }
+    .scramble-box {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 11px;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .scramble-seq {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      max-height: 54px;
+      overflow-y: auto;
+      word-break: break-word;
+    }
+    .records-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .records-table th,
+    .records-table td {
+      padding: 6px 4px;
+      border-bottom: 1px solid #334155;
+      text-align: center;
+    }
+    .records-table th {
+      color: #94a3b8;
+      font-weight: 700;
+    }
+    .confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      pointer-events: none;
+      z-index: 120;
+    }
     .hidden { display: none !important; }
     @media (max-width: 360px) {
       .cube-arena {
@@ -502,12 +631,20 @@
           <option value="9">9×9</option>
         </select>
       </div>
-      <button type="button" id="openNetModalBtn" class="btn" style="padding:6px 10px; font-size:12px;">🖼 六面照片</button>
+      <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
+        <button type="button" id="muteToggleBtn" class="btn icon-btn" title="音效開關" aria-label="音效開關">🔊</button>
+        <button type="button" id="themeToggleBtn" class="btn icon-btn" title="深淺主題切換" aria-label="深淺主題切換">🌙</button>
+        <button type="button" id="openRecordsBtn" class="btn icon-btn" title="最佳紀錄排行" aria-label="最佳紀錄排行">🏆</button>
+        <button type="button" id="openNetModalBtn" class="btn icon-btn" title="更換六面照片" aria-label="更換六面照片">🖼</button>
+      </div>
     </header>
 
     <div class="status-banner">
-      <span id="statusBadge" class="status-badge">進度自動儲存中</span>
-      <span id="movesCountLabel" style="color:#cbd5e1; font-weight:600;">已轉 0 步</span>
+      <span id="statusBadge" class="status-badge">準備計時</span>
+      <div style="display:flex; align-items:center; gap:10px; font-variant-numeric:tabular-nums;">
+        <span id="timerLabel" style="font-weight:700; color:#fbbf24;">⏱ 00:00.0</span>
+        <span id="movesCountLabel" style="font-weight:600;">0 步</span>
+      </div>
     </div>
 
     <section id="stageCard" class="stage-card">
@@ -547,9 +684,21 @@
         <button type="button" id="solveBtn" class="btn btn-gold">💡 解法</button>
         <button type="button" id="scrambleBtn" class="btn">🔀 打亂</button>
       </div>
+      <div class="stage-tools-row">
+        <button type="button" id="colorModeBtn" class="pill-toggle">🎨 照片模式</button>
+        <button type="button" id="coordsToggleBtn" class="pill-toggle"># 顯示編號</button>
+        <button type="button" id="openCardBtn" class="pill-toggle">🎉 紀念卡</button>
+      </div>
       <div class="action-grid-2">
         <button type="button" id="resetViewBtn" class="btn" style="font-size:12px;">🧭 回預設視角</button>
         <button type="button" id="resetSolvedBtn" class="btn" style="font-size:12px;">✨ 恢復完整圖</button>
+      </div>
+      <div id="scrambleBox" class="scramble-box hidden">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span style="font-weight:700;">📜 本局打亂公式</span>
+          <button type="button" id="replayScrambleBtn" class="btn" style="padding:2px 8px; font-size:11px;">🔁 重玩此局</button>
+        </div>
+        <div id="scrambleSeqText" class="scramble-seq"></div>
       </div>
     </section>
 
@@ -630,6 +779,39 @@
     </div>
   </div>
 
+  <!-- 最佳紀錄排行榜彈窗 -->
+  <div id="recordsModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:400px;">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <h3 style="margin:0; font-size:16px;">🏆 各階最佳紀錄排行</h3>
+        <button type="button" id="closeRecordsModalBtn" class="btn" style="padding:4px 9px;">✕</button>
+      </div>
+      <table class="records-table">
+        <thead>
+          <tr><th>階數</th><th>最快時間</th><th>最少步數</th><th>完成次數</th></tr>
+        </thead>
+        <tbody id="recordsTableBody"></tbody>
+      </table>
+      <button type="button" id="clearRecordsBtn" class="btn" style="font-size:12px; color:#fca5a5;">🗑 清除所有紀錄</button>
+    </div>
+  </div>
+
+  <!-- 完成紀念卡分享彈窗 -->
+  <div id="shareCardModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:380px;">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <h3 style="margin:0; font-size:16px;">🎉 還原完成紀念卡</h3>
+        <button type="button" id="closeShareCardBtn" class="btn" style="padding:4px 9px;">✕</button>
+      </div>
+      <canvas id="shareCardCanvas" width="720" height="860" style="width:100%; height:auto; border-radius:12px; border:1px solid #334155;"></canvas>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button type="button" id="downloadCardBtn" class="btn btn-primary">📥 下載紀念卡</button>
+        <button type="button" id="closeShareCardBtn2" class="btn">繼續玩</button>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="confettiCanvas" class="confetti-canvas hidden"></canvas>
   <div id="toast" class="toast hidden"></div>
 
   <script>
@@ -650,6 +832,17 @@
     const STORAGE_STATE_KEY = "vangogh_cube_state_v1";
     const STORAGE_PHOTOS_KEY = "vangogh_cube_photos_v1";
     const STORAGE_SIZE_KEY = "vangogh_cube_size_v1";
+    const STORAGE_RECORDS_KEY = "vangogh_cube_records_v1";
+    const STORAGE_PREFS_KEY = "vangogh_cube_prefs_v1";
+
+    const MACARON_FACE_COLORS = {
+      py: "#fafaf9", // 奶油白
+      ny: "#fef08a", // 檸檬黃
+      pz: "#86efac", // 薄荷綠
+      nz: "#93c5fd", // 晴空藍
+      px: "#fda4af", // 蜜桃粉
+      nx: "#fdba74"  // 杏桃橘
+    };
 
     const sizeSelect = document.getElementById("sizeSelect");
     const statusBadge = document.getElementById("statusBadge");
@@ -802,7 +995,363 @@
     let cubelets = [];
     let moveHistory = []; // 完整可逆紀錄（含打亂與玩家操作，經化簡）
     let userMoveCount = 0;
-    let manualColorMode = false; // 手動依顏色擺放的 3×3 模式（以六面同色判定還原）
+    let manualColorMode = false;
+    // 新功能狀態：偏好設定、計時器、最佳紀錄、打亂公式紀錄
+    let prefs = (() => {
+      try {
+        const p = JSON.parse(localStorage.getItem(STORAGE_PREFS_KEY) || "{}");
+        return {
+          muted: Boolean(p.muted),
+          theme: p.theme === "light" ? "light" : "dark",
+          colorMode: p.colorMode === "macaron" ? "macaron" : "photo",
+          showCoords: Boolean(p.showCoords)
+        };
+      } catch (e) {
+        return { muted: false, theme: "dark", colorMode: "photo", showCoords: false };
+      }
+    })();
+    let records = (() => {
+      try {
+        const r = JSON.parse(localStorage.getItem(STORAGE_RECORDS_KEY) || "{}");
+        return r && typeof r === "object" ? r : {};
+      } catch (e) { return {}; }
+    })();
+
+    let timerStarted = false;
+    let timerRunning = false;
+    let timerBaseMs = 0;
+    let timerStartStamp = 0;
+    let timerRafId = null;
+    let solveEligible = false; // 必須先打亂過才算正式計時成績
+    let lastScrambleMoves = [];
+    let lastScrambleFormula = "";
+    let lastSolveSummary = null; // 紀念卡資料
+
+    function savePrefs() {
+      try { localStorage.setItem(STORAGE_PREFS_KEY, JSON.stringify(prefs)); } catch (e) {}
+    }
+    function saveRecords() {
+      try { localStorage.setItem(STORAGE_RECORDS_KEY, JSON.stringify(records)); } catch (e) {}
+    }
+
+    function formatTimer(ms) {
+      const totalSec = Math.max(0, ms) / 1000;
+      const m = Math.floor(totalSec / 60);
+      const sec = totalSec - m * 60;
+      return `${String(m).padStart(2, "0")}:${sec.toFixed(1).padStart(4, "0")}`;
+    }
+
+    function getCurrentElapsedMs() {
+      return timerRunning ? (timerBaseMs + (performance.now() - timerStartStamp)) : timerBaseMs;
+    }
+
+    function updateTimerUI() {
+      const el = document.getElementById("timerLabel");
+      if (el) el.textContent = "⏱ " + formatTimer(getCurrentElapsedMs());
+    }
+
+    function stopTimerTick() {
+      if (timerRafId) { cancelAnimationFrame(timerRafId); timerRafId = null; }
+    }
+
+    function startTimerTick() {
+      stopTimerTick();
+      function tick() {
+        updateTimerUI();
+        if (timerRunning) timerRafId = requestAnimationFrame(tick);
+      }
+      timerRafId = requestAnimationFrame(tick);
+    }
+
+    function startSolveTimerIfNeeded() {
+      if (!solveEligible || isCubeSolved()) return;
+      if (!timerStarted) {
+        timerStarted = true;
+        timerBaseMs = 0;
+      }
+      if (!timerRunning) {
+        timerRunning = true;
+        timerStartStamp = performance.now();
+        startTimerTick();
+      }
+    }
+
+    function pauseSolveTimer() {
+      if (timerRunning) {
+        timerBaseMs += performance.now() - timerStartStamp;
+        timerRunning = false;
+        stopTimerTick();
+        updateTimerUI();
+        saveState();
+      }
+    }
+
+    function resetSolveTimer() {
+      timerRunning = false;
+      timerStarted = false;
+      timerBaseMs = 0;
+      stopTimerTick();
+      updateTimerUI();
+    }
+
+    // Web Audio API 合成清脆喀嗒音效與勝利音效（完全離線無外部檔）
+    let audioCtx = null;
+    function ensureAudioCtx() {
+      if (prefs.muted) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+    function playClickSound() {
+      if (prefs.muted) return;
+      try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {}
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(160, now + 0.045);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.06);
+    }
+    function playWinSound() {
+      if (prefs.muted) return;
+      try { if (navigator.vibrate) navigator.vibrate([25, 40, 40]); } catch (e) {}
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        const now = ctx.currentTime + i * 0.085;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      });
+    }
+
+    // 彩帶慶祝動畫
+    let confettiAnimId = null;
+    function launchConfetti() {
+      const cvs = document.getElementById("confettiCanvas");
+      if (!cvs) return;
+      const ctx = cvs.getContext("2d");
+      cvs.width = window.innerWidth;
+      cvs.height = window.innerHeight;
+      cvs.classList.remove("hidden");
+      const palette = ["#fef08a", "#86efac", "#93c5fd", "#fda4af", "#fdba74", "#c4b5fd"];
+      const parts = Array.from({ length: 75 }, () => ({
+        x: Math.random() * cvs.width,
+        y: -20 - Math.random() * 140,
+        vx: (Math.random() - 0.5) * 4.5,
+        vy: 3.5 + Math.random() * 4.5,
+        w: 6 + Math.random() * 6,
+        h: 4 + Math.random() * 4,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.2,
+        color: palette[Math.floor(Math.random() * palette.length)]
+      }));
+      const start = performance.now();
+      if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+      function frame(now) {
+        const elapsed = now - start;
+        ctx.clearRect(0, 0, cvs.width, cvs.height);
+        for (const p of parts) {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        }
+        if (elapsed < 2200) {
+          confettiAnimId = requestAnimationFrame(frame);
+        } else {
+          ctx.clearRect(0, 0, cvs.width, cvs.height);
+          cvs.classList.add("hidden");
+          confettiAnimId = null;
+        }
+      }
+      confettiAnimId = requestAnimationFrame(frame);
+    }
+
+    function formatScrambleMoves(moves) {
+      const axisMap = { x: "X", y: "Y", z: "Z" };
+      return moves.map((m) => `${axisMap[m.axis]}${m.layer + 1}${m.dir < 0 ? "'" : ""}`).join(" ");
+    }
+
+    function updateScrambleBoxUI() {
+      const box = document.getElementById("scrambleBox");
+      const seq = document.getElementById("scrambleSeqText");
+      if (!box || !seq) return;
+      if (lastScrambleMoves.length > 0 && lastScrambleFormula) {
+        seq.textContent = lastScrambleFormula;
+        box.classList.remove("hidden");
+      } else {
+        box.classList.add("hidden");
+      }
+    }
+
+    function applyPrefsToUI() {
+      document.body.classList.toggle("theme-light", prefs.theme === "light");
+      const muteBtn = document.getElementById("muteToggleBtn");
+      const themeBtn = document.getElementById("themeToggleBtn");
+      const colorBtn = document.getElementById("colorModeBtn");
+      const coordBtn = document.getElementById("coordsToggleBtn");
+      if (muteBtn) muteBtn.textContent = prefs.muted ? "🔇" : "🔊";
+      if (themeBtn) themeBtn.textContent = prefs.theme === "light" ? "☀️" : "🌙";
+      if (colorBtn) {
+        colorBtn.textContent = prefs.colorMode === "macaron" ? "🍬 馬卡龍純色" : "🎨 照片模式";
+        colorBtn.classList.toggle("active", prefs.colorMode === "macaron");
+      }
+      if (coordBtn) {
+        coordBtn.classList.toggle("active", prefs.showCoords);
+      }
+    }
+
+    function renderShareCardCanvas() {
+      const cvs = document.getElementById("shareCardCanvas");
+      if (!cvs) return;
+      const ctx = cvs.getContext("2d");
+      const W = cvs.width, H = cvs.height;
+      const isLight = prefs.theme === "light";
+      ctx.fillStyle = isLight ? "#f5f1e8" : "#0f172a";
+      ctx.fillRect(0, 0, W, H);
+
+      // 卡片外框
+      ctx.fillStyle = isLight ? "#fffdf8" : "#1e293b";
+      ctx.strokeStyle = isLight ? "#d6cfc2" : "#334155";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(36, 36, W - 72, H - 72, 32);
+      ctx.fill();
+      ctx.stroke();
+
+      // 標題
+      ctx.fillStyle = isLight ? "#0f172a" : "#f8fafc";
+      ctx.font = "bold 44px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("🎨 梵谷照片魔方", W / 2, 128);
+
+      const summary = lastSolveSummary || {
+        size: cubeSize,
+        timeMs: getCurrentElapsedMs(),
+        moves: userMoveCount,
+        isNewTimePB: false,
+        isNewMovesPB: false,
+        date: new Date().toLocaleDateString("zh-TW")
+      };
+
+      ctx.fillStyle = "#f59e0b";
+      ctx.font = "bold 30px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText(`${summary.size} × ${summary.size} 還原成功` + ((summary.isNewTimePB || summary.isNewMovesPB) ? "・新紀錄！" : ""), W / 2, 186);
+
+      // 六面縮圖
+      const faceKeys = ["py", "pz", "nx", "px", "nz", "ny"];
+      const thumb = 148, gap = 22;
+      const startX = (W - (thumb * 3 + gap * 2)) / 2;
+      const startY = 238;
+      faceKeys.forEach((k, idx) => {
+        const col = idx % 3, row = Math.floor(idx / 3);
+        const x = startX + col * (thumb + gap);
+        const y = startY + row * (thumb + gap);
+        const img = faceImages[k];
+        if (prefs.colorMode === "macaron" || !img || !img.complete) {
+          ctx.fillStyle = MACARON_FACE_COLORS[k];
+          ctx.fillRect(x, y, thumb, thumb);
+        } else {
+          ctx.drawImage(img, x, y, thumb, thumb);
+        }
+        ctx.strokeStyle = isLight ? "#cbd5e1" : "#475569";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, thumb, thumb);
+      });
+
+      // 成績區塊
+      ctx.fillStyle = isLight ? "#475569" : "#94a3b8";
+      ctx.font = "bold 24px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText("完成時間", W * 0.31, 636);
+      ctx.fillText("總步數", W * 0.69, 636);
+
+      ctx.fillStyle = isLight ? "#0f172a" : "#f8fafc";
+      ctx.font = "bold 52px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText(summary.timeMs > 0 ? formatTimer(summary.timeMs) : "--:--.-", W * 0.31, 700);
+      ctx.fillText(`${summary.moves} 步`, W * 0.69, 700);
+
+      ctx.fillStyle = isLight ? "#64748b" : "#94a3b8";
+      ctx.font = "24px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText(`完成日期：${summary.date}`, W / 2, 774);
+    }
+
+    function openShareCardModal() {
+      renderShareCardCanvas();
+      document.getElementById("shareCardModal").classList.remove("hidden");
+    }
+
+    function recordSolveIfEligible() {
+      if (!solveEligible) return;
+      solveEligible = false;
+      const elapsed = getCurrentElapsedMs();
+      pauseSolveTimer();
+      const key = String(cubeSize);
+      const prev = records[key] || { bestTimeMs: null, bestMoves: null, count: 0 };
+      let isNewTimePB = false;
+      let isNewMovesPB = false;
+      if (elapsed > 0 && (prev.bestTimeMs === null || elapsed < prev.bestTimeMs)) {
+        prev.bestTimeMs = Math.round(elapsed);
+        isNewTimePB = true;
+      }
+      if (userMoveCount > 0 && (prev.bestMoves === null || userMoveCount < prev.bestMoves)) {
+        prev.bestMoves = userMoveCount;
+        isNewMovesPB = true;
+      }
+      prev.count = (prev.count || 0) + 1;
+      records[key] = prev;
+      saveRecords();
+
+      lastSolveSummary = {
+        size: cubeSize,
+        timeMs: elapsed,
+        moves: userMoveCount,
+        isNewTimePB,
+        isNewMovesPB,
+        date: new Date().toLocaleDateString("zh-TW")
+      };
+      setTimeout(openShareCardModal, 600);
+    }
+
+    function renderRecordsTable() {
+      const tbody = document.getElementById("recordsTableBody");
+      if (!tbody) return;
+      tbody.innerHTML = "";
+      for (let n = 2; n <= 9; n++) {
+        const rec = records[String(n)];
+        const tr = document.createElement("tr");
+        const bestTime = rec && rec.bestTimeMs !== null ? formatTimer(rec.bestTimeMs) : "-";
+        const bestMoves = rec && rec.bestMoves !== null ? `${rec.bestMoves} 步` : "-";
+        const count = rec && rec.count ? `${rec.count} 次` : "0";
+        tr.innerHTML = `<td><strong>${n}×${n}</strong></td><td>${bestTime}</td><td>${bestMoves}</td><td>${count}</td>`;
+        tbody.appendChild(tr);
+      }
+    } // 手動依顏色擺放的 3×3 模式（以六面同色判定還原）
     let viewMat = [...BASE_TILT];
     let activeAnim = null;
     let snapAnimId = null;
@@ -949,7 +1498,7 @@
 
     function updateStatusUI() {
       const solved = isCubeSolved();
-      movesCountLabel.textContent = `已轉 ${userMoveCount} 步`;
+      movesCountLabel.textContent = `${userMoveCount} 步`;
       if (solved) {
         statusBadge.textContent = "🎉 已完成六面還原！";
         statusBadge.classList.add("solved");
@@ -969,6 +1518,11 @@
           moveHistory,
           userMoveCount,
           manualColorMode,
+          timerStarted,
+          timerBaseMs: getCurrentElapsedMs(),
+          solveEligible,
+          lastScrambleMoves,
+          lastScrambleFormula,
           viewMat
         }));
       } catch (e) {}
@@ -987,7 +1541,15 @@
         moveHistory = Array.isArray(p.moveHistory) ? p.moveHistory : [];
         userMoveCount = Number(p.userMoveCount) || 0;
         manualColorMode = Boolean(p.manualColorMode);
+        timerStarted = Boolean(p.timerStarted);
+        timerBaseMs = Number(p.timerBaseMs) || 0;
+        timerRunning = false;
+        solveEligible = Boolean(p.solveEligible);
+        lastScrambleMoves = Array.isArray(p.lastScrambleMoves) ? p.lastScrambleMoves : [];
+        lastScrambleFormula = typeof p.lastScrambleFormula === "string" ? p.lastScrambleFormula : "";
         if (Array.isArray(p.viewMat) && p.viewMat.length === 9) viewMat = p.viewMat;
+        updateTimerUI();
+        updateScrambleBoxUI();
         buildArrowButtons();
         updateStatusUI();
         return true;
@@ -1118,7 +1680,7 @@
       const lineW = cubeSize >= 8 ? 0.55 : (cubeSize >= 6 ? 0.75 : (cubeSize >= 5 ? 1.0 : (cubeSize === 4 ? 1.2 : 1.5)));
       for (const q of quads) {
         const img = faceImages[q.st.src];
-        if (img && img.complete && img.naturalWidth > 0) {
+        if (prefs.colorMode === "photo" && img && img.complete && img.naturalWidth > 0) {
           const tileW = img.naturalWidth / cubeSize;
           const tileH = img.naturalHeight / cubeSize;
           const sx0 = q.st.c * tileW;
@@ -1134,7 +1696,7 @@
           cubeCtx.lineTo(q.dBR[0], q.dBR[1]);
           cubeCtx.lineTo(q.dBL[0], q.dBL[1]);
           cubeCtx.closePath();
-          cubeCtx.fillStyle = "#334155";
+          cubeCtx.fillStyle = MACARON_FACE_COLORS[q.st.src] || "#334155";
           cubeCtx.fill();
         }
 
@@ -1147,6 +1709,24 @@
         cubeCtx.lineWidth = lineW;
         cubeCtx.strokeStyle = "#0f172a";
         cubeCtx.stroke();
+
+        if (prefs.showCoords) {
+          const mx = (q.dTL[0] + q.dTR[0] + q.dBR[0] + q.dBL[0]) / 4;
+          const my = (q.dTL[1] + q.dTR[1] + q.dBR[1] + q.dBL[1]) / 4;
+          const fSize = Math.max(7, Math.round((w / cubeSize) * 0.2));
+          const num = q.st.r * cubeSize + q.st.c + 1;
+          cubeCtx.font = `bold ${fSize}px -apple-system, sans-serif`;
+          cubeCtx.textAlign = "center";
+          cubeCtx.textBaseline = "middle";
+          if (prefs.colorMode === "photo") {
+            cubeCtx.fillStyle = "rgba(15,23,42,0.8)";
+            cubeCtx.fillText(String(num), mx + 0.8, my + 0.8);
+            cubeCtx.fillStyle = "#ffffff";
+          } else {
+            cubeCtx.fillStyle = "#0f172a";
+          }
+          cubeCtx.fillText(String(num), mx, my);
+        }
       }
       if (!activeAnim) drawLiveNet();
     }
@@ -1237,7 +1817,7 @@
           const d = dot3(st.v, nf.fv);
 
           const img = faceImages[st.src];
-          if (img && img.complete && img.naturalWidth > 0) {
+          if (prefs.colorMode === "photo" && img && img.complete && img.naturalWidth > 0) {
             const srcTileW = img.naturalWidth / cubeSize;
             const srcTileH = img.naturalHeight / cubeSize;
             liveNetCtx.save();
@@ -1255,6 +1835,25 @@
               tileSize
             );
             liveNetCtx.restore();
+          } else {
+            liveNetCtx.fillStyle = MACARON_FACE_COLORS[st.src] || "#334155";
+            liveNetCtx.fillRect(fx + col * tileSize, fy + row * tileSize, tileSize, tileSize);
+          }
+
+          if (prefs.showCoords && tileSize >= 10) {
+            const num = st.r * cubeSize + st.c + 1;
+            const nfs = Math.max(6, Math.round(tileSize * 0.42));
+            liveNetCtx.font = `bold ${nfs}px -apple-system, sans-serif`;
+            liveNetCtx.textAlign = "center";
+            liveNetCtx.textBaseline = "middle";
+            if (prefs.colorMode === "photo") {
+              liveNetCtx.fillStyle = "rgba(15,23,42,0.85)";
+              liveNetCtx.fillText(String(num), cx + 0.6, cy + 0.6);
+              liveNetCtx.fillStyle = "#ffffff";
+            } else {
+              liveNetCtx.fillStyle = "#0f172a";
+            }
+            liveNetCtx.fillText(String(num), cx, cy);
           }
 
           liveNetCtx.strokeStyle = "#0f172a";
@@ -1425,6 +2024,8 @@
     function triggerMove(move, options = {}) {
       if (activeAnim) return;
       const { recordHistory = true, countAsUser = true, onDone = null } = options;
+      playClickSound();
+      if (countAsUser) startSolveTimerIfNeeded();
       const targetAngle = move.dir * (Math.PI / 2);
       activeAnim = { axis: move.axis, layer: move.layer, targetAngle, currentAngle: 0 };
       const start = performance.now();
@@ -1447,7 +2048,10 @@
           saveState();
           if (isCubeSolved()) {
             stopSolver();
-            showToast("🎉 太棒了！六面梵谷畫作已完全還原！");
+            playWinSound();
+            launchConfetti();
+            recordSolveIfEligible();
+            showToast("🎉 太棒了！六面已完全還原！");
           }
           if (onDone) onDone();
         }
@@ -1652,8 +2256,10 @@
     // 打亂、退回、切換階數、重置
     function scrambleCube(steps) {
       stopSolver();
+      createSolvedCube(cubeSize);
       const axes = ["x", "y", "z"];
       let lastKey = "";
+      const seqMoves = [];
       for (let i = 0; i < steps; i++) {
         const axis = axes[Math.floor(Math.random() * axes.length)];
         const layer = Math.floor(Math.random() * cubeSize);
@@ -1664,13 +2270,20 @@
         const m = { axis, layer, dir };
         applyMoveInstant(m);
         pushToHistory(m);
+        seqMoves.push(m);
       }
       if (isCubeSolved()) {
         const m = { axis: "x", layer: cubeSize - 1, dir: 1 };
         applyMoveInstant(m);
         pushToHistory(m);
+        seqMoves.push(m);
       }
+      lastScrambleMoves = seqMoves;
+      lastScrambleFormula = formatScrambleMoves(seqMoves);
+      resetSolveTimer();
+      solveEligible = true;
       userMoveCount = 0;
+      updateScrambleBoxUI();
       updateStatusUI();
       drawCube();
       saveState();
@@ -1716,6 +2329,11 @@
       if (activeAnim) return;
       stopSolver();
       createSolvedCube(cubeSize);
+      lastScrambleMoves = [];
+      lastScrambleFormula = "";
+      solveEligible = false;
+      resetSolveTimer();
+      updateScrambleBoxUI();
       viewMat = [...BASE_TILT];
       drawCube();
       saveState();
@@ -1727,6 +2345,11 @@
       stopSolver();
       const nextSize = Number(sizeSelect.value) || 4;
       createSolvedCube(nextSize);
+      lastScrambleMoves = [];
+      lastScrambleFormula = "";
+      solveEligible = false;
+      resetSolveTimer();
+      updateScrambleBoxUI();
       viewMat = [...BASE_TILT];
       drawCube();
       saveState();
@@ -2246,6 +2869,89 @@
       animateViewSnap([...BASE_TILT], updateSolverStepUI);
       showToast(`已產生 ${tokens.length} 步解法引導！`);
     });
+
+    // 新功能按鈕事件
+    document.getElementById("muteToggleBtn").addEventListener("click", () => {
+      prefs.muted = !prefs.muted;
+      savePrefs();
+      applyPrefsToUI();
+      showToast(prefs.muted ? "已關閉音效與震動" : "已開啟音效與震動");
+    });
+    document.getElementById("themeToggleBtn").addEventListener("click", () => {
+      prefs.theme = prefs.theme === "light" ? "dark" : "light";
+      savePrefs();
+      applyPrefsToUI();
+      if (!document.getElementById("shareCardModal").classList.contains("hidden")) renderShareCardCanvas();
+    });
+    document.getElementById("colorModeBtn").addEventListener("click", () => {
+      prefs.colorMode = prefs.colorMode === "macaron" ? "photo" : "macaron";
+      savePrefs();
+      applyPrefsToUI();
+      drawCube();
+    });
+    document.getElementById("coordsToggleBtn").addEventListener("click", () => {
+      prefs.showCoords = !prefs.showCoords;
+      savePrefs();
+      applyPrefsToUI();
+      drawCube();
+    });
+    document.getElementById("openRecordsBtn").addEventListener("click", () => {
+      renderRecordsTable();
+      document.getElementById("recordsModal").classList.remove("hidden");
+    });
+    document.getElementById("closeRecordsModalBtn").addEventListener("click", () => {
+      document.getElementById("recordsModal").classList.add("hidden");
+    });
+    document.getElementById("clearRecordsBtn").addEventListener("click", () => {
+      records = {};
+      saveRecords();
+      renderRecordsTable();
+      showToast("已清除所有最佳紀錄");
+    });
+    document.getElementById("openCardBtn").addEventListener("click", openShareCardModal);
+    document.getElementById("closeShareCardBtn").addEventListener("click", () => {
+      document.getElementById("shareCardModal").classList.add("hidden");
+    });
+    document.getElementById("closeShareCardBtn2").addEventListener("click", () => {
+      document.getElementById("shareCardModal").classList.add("hidden");
+    });
+    document.getElementById("downloadCardBtn").addEventListener("click", () => {
+      const cvs = document.getElementById("shareCardCanvas");
+      const link = document.createElement("a");
+      link.download = `vangogh-cube-${cubeSize}x${cubeSize}.png`;
+      link.href = cvs.toDataURL("image/png");
+      link.click();
+      showToast("已產生紀念卡圖片");
+    });
+    document.getElementById("replayScrambleBtn").addEventListener("click", () => {
+      if (activeAnim || lastScrambleMoves.length === 0) return;
+      stopSolver();
+      const savedSeq = lastScrambleMoves.slice();
+      const savedFormula = lastScrambleFormula;
+      createSolvedCube(cubeSize);
+      for (const m of savedSeq) {
+        applyMoveInstant(m);
+        pushToHistory(m);
+      }
+      lastScrambleMoves = savedSeq;
+      lastScrambleFormula = savedFormula;
+      resetSolveTimer();
+      solveEligible = true;
+      userMoveCount = 0;
+      updateScrambleBoxUI();
+      updateStatusUI();
+      drawCube();
+      saveState();
+      showToast("已重設為同一組打亂開局，開始挑戰吧！");
+    });
+
+    // 退回背景或關閉螢幕時自動暫停計時
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") pauseSolveTimer();
+    });
+    window.addEventListener("pagehide", pauseSolveTimer);
+
+    applyPrefsToUI();
 
     // 初始化：若有未完成進度就自動接續
     sizeSelect.value = String(cubeSize);
