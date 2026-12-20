@@ -1267,6 +1267,10 @@
       const c = Math.cos(b), s = Math.sin(b);
       return [1, 0, 0, 0, c, -s, 0, s, c];
     }
+    function rotZMat(a) {
+      const c = Math.cos(a), s = Math.sin(a);
+      return [c, -s, 0, s, c, 0, 0, 0, 1];
+    }
     function rotX90(sign) {
       return sign > 0 ? [1,0,0, 0,0,-1, 0,1,0] : [1,0,0, 0,0,1, 0,-1,0];
     }
@@ -1694,6 +1698,7 @@
       }
     } // 手動依顏色擺放的 3×3 模式（以六面同色判定還原）
     let viewMat = [...BASE_TILT];
+    let cubeZoom = 1.0;
     let activeAnim = null;
     let snapAnimId = null;
 
@@ -2041,7 +2046,7 @@
       const half = 0.475 * unit;
       const offset = (cubeSize - 1) / 2;
       const max = cubeSize - 1;
-      const scale = 278 * (w / 280);
+      const scale = 278 * (w / 280) * cubeZoom;
       const camDist = 6.2;
 
       const quads = [];
@@ -2582,23 +2587,81 @@
       snapAnimId = requestAnimationFrame(step);
     }
 
+    const activePointers = new Map();
     let dragOrbit = false;
+    let wasTwoFinger = false;
     let lastOrbitX = 0, lastOrbitY = 0;
     let totalDragX = 0, totalDragY = 0;
     let dragStartOrient = null;
+    let lastPinchDist = 0;
+    let lastPinchAngle = 0;
+    let lastMidX = 0, lastMidY = 0;
+
+    function getTwoPointerStats() {
+      const pts = Array.from(activePointers.values());
+      const dx = pts[1].x - pts[0].x;
+      const dy = pts[1].y - pts[0].y;
+      return {
+        dist: Math.hypot(dx, dy) || 1,
+        angle: Math.atan2(dy, dx),
+        midX: (pts[0].x + pts[1].x) / 2,
+        midY: (pts[0].y + pts[1].y) / 2
+      };
+    }
 
     cubeCanvas.addEventListener("pointerdown", (e) => {
       if (snapAnimId) { cancelAnimationFrame(snapAnimId); snapAnimId = null; }
-      dragOrbit = true;
-      lastOrbitX = e.clientX;
-      lastOrbitY = e.clientY;
-      totalDragX = 0;
-      totalDragY = 0;
-      dragStartOrient = findClosestOrientation(viewMat);
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { cubeCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+
+      if (activePointers.size === 1) {
+        dragOrbit = true;
+        wasTwoFinger = false;
+        lastOrbitX = e.clientX;
+        lastOrbitY = e.clientY;
+        totalDragX = 0;
+        totalDragY = 0;
+        dragStartOrient = findClosestOrientation(viewMat);
+      } else if (activePointers.size === 2) {
+        dragOrbit = false;
+        wasTwoFinger = true;
+        const st = getTwoPointerStats();
+        lastPinchDist = st.dist;
+        lastPinchAngle = st.angle;
+        lastMidX = st.midX;
+        lastMidY = st.midY;
+      }
     });
+
     cubeCanvas.addEventListener("pointermove", (e) => {
-      if (!dragOrbit) return;
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size >= 2) {
+        const st = getTwoPointerStats();
+        const mdx = st.midX - lastMidX;
+        const mdy = st.midY - lastMidY;
+        lastMidX = st.midX;
+        lastMidY = st.midY;
+
+        if (lastPinchDist > 1) {
+          const factor = st.dist / lastPinchDist;
+          cubeZoom = Math.min(2.0, Math.max(0.65, cubeZoom * factor));
+        }
+        lastPinchDist = st.dist;
+
+        let da = st.angle - lastPinchAngle;
+        if (da > Math.PI) da -= Math.PI * 2;
+        if (da < -Math.PI) da += Math.PI * 2;
+        lastPinchAngle = st.angle;
+
+        // 兩指順／逆時針旋轉（Z 軸）＋ 兩指平移旋轉視角
+        viewMat = matMul(rotZMat(-da), matMul(rotXMat(mdy * 0.012), matMul(rotYMat(mdx * 0.012), viewMat)));
+        drawCube();
+        return;
+      }
+
+      if (!dragOrbit || wasTwoFinger) return;
       const dx = e.clientX - lastOrbitX;
       const dy = e.clientY - lastOrbitY;
       lastOrbitX = e.clientX;
@@ -2608,7 +2671,21 @@
       viewMat = matMul(rotXMat(dy * 0.015), matMul(rotYMat(dx * 0.015), viewMat));
       drawCube();
     });
-    function finishOrbitDrag() {
+
+    function finishOrbitDrag(e) {
+      if (e && e.pointerId !== undefined) {
+        activePointers.delete(e.pointerId);
+      } else {
+        activePointers.clear();
+      }
+      if (activePointers.size > 0) return;
+
+      if (wasTwoFinger) {
+        wasTwoFinger = false;
+        dragOrbit = false;
+        saveState();
+        return;
+      }
       if (!dragOrbit) return;
       dragOrbit = false;
       let targetOrient = findClosestOrientation(viewMat);
@@ -2624,6 +2701,14 @@
     }
     cubeCanvas.addEventListener("pointerup", finishOrbitDrag);
     cubeCanvas.addEventListener("pointercancel", finishOrbitDrag);
+
+    // 滑鼠滾輪／觸控板縮放支援
+    cubeCanvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.07 : 0.93;
+      cubeZoom = Math.min(2.0, Math.max(0.65, cubeZoom * factor));
+      drawCube();
+    }, { passive: false });
 
     // 產生當下解法（從化簡紀錄逆序推導，100% 保證連照片方向都完全還原）
     function stopSolver() {
@@ -2799,6 +2884,7 @@
     });
 
     document.getElementById("resetViewBtn").addEventListener("click", () => {
+      cubeZoom = 1.0;
       animateViewSnap([...BASE_TILT]);
     });
 
