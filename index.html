@@ -134,41 +134,72 @@
       z-index: 80;
       border-radius: 0;
       border: none;
-      background: #0f172a;
-      padding: max(14px, env(safe-area-inset-top)) 10px max(18px, env(safe-area-inset-bottom));
+      background: #000000 !important;
+      padding: 0;
+      margin: 0;
       justify-content: center;
-      gap: 12px;
-      overflow-y: auto;
+      align-items: center;
+      overflow: hidden;
     }
-    .stage-card.zoom-mode .cube-arena {
-      max-width: min(96vw, 560px);
-      grid-template-columns: 42px minmax(240px, 1fr) 42px;
-      grid-template-rows: 42px min(74vw, 440px) 42px;
-      gap: 6px;
-    }
-    .stage-card.zoom-mode .front-twist-row,
+    .stage-card.zoom-mode .stage-zoom-row,
     .stage-card.zoom-mode .solver-panel,
     .stage-card.zoom-mode .action-grid,
-    .stage-card.zoom-mode .action-grid-2 {
-      max-width: min(96vw, 560px);
+    .stage-card.zoom-mode .action-grid-2,
+    .stage-card.zoom-mode .stage-tools-row,
+    .stage-card.zoom-mode .scramble-box,
+    .stage-card.zoom-mode .special-banner,
+    .stage-card.zoom-mode .hint-tip {
+      display: none !important;
     }
-    .stage-card.zoom-mode .hint-tip { display: none; }
+    .stage-card.zoom-mode .cube-arena {
+      width: 100vw;
+      height: 100dvh;
+      max-width: 100vw;
+      max-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .stage-card.zoom-mode .cube-canvas {
+      width: min(100vw, 100dvh);
+      height: min(100vw, 100dvh);
+      max-width: 100vw;
+      max-height: 100dvh;
+      background: #000000 !important;
+      border-radius: 0;
+    }
+    .zoom-exit-x {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      right: max(16px, env(safe-area-inset-right));
+      z-index: 95;
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      background: rgba(15, 23, 42, 0.65);
+      color: #ffffff;
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
     .stage-zoom-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       width: 100%;
     }
-    /* 環繞方塊的箭頭操作盤 */
+    /* 純手勢操作區（一指轉方塊、兩指換角度／縮放） */
     .cube-arena {
-      display: grid;
-      grid-template-columns: 38px minmax(200px, 260px) 38px;
-      grid-template-rows: 38px minmax(200px, 260px) 38px;
-      gap: 6px;
+      display: flex;
       align-items: center;
-      justify-items: center;
+      justify-content: center;
       width: 100%;
-      max-width: 348px;
+      max-width: 340px;
+      aspect-ratio: 1 / 1;
     }
     .arrow-strip-h {
       grid-column: 2;
@@ -549,7 +580,7 @@
       background: radial-gradient(circle at 50% 42%, #ffffff 0%, #e7dfd0 82%);
     }
     body.theme-light .stage-card.zoom-mode {
-      background: #f5f1e8;
+      background: #000000;
     }
     body.theme-light .hint-tip,
     body.theme-light .scramble-box {
@@ -798,11 +829,8 @@
     .hidden { display: none !important; }
     @media (max-width: 360px) {
       .cube-arena {
-        grid-template-columns: 32px minmax(180px, 230px) 32px;
-        grid-template-rows: 32px minmax(180px, 230px) 32px;
-        gap: 4px;
+        max-width: 300px;
       }
-      .arrow-btn { font-size: 14px; }
     }
   </style>
 </head>
@@ -846,7 +874,7 @@
 
     <section id="stageCard" class="stage-card">
       <div class="stage-zoom-row">
-        <span style="font-size:12px; color:#94a3b8; font-weight:600;">拖曳旋轉視角・點箭頭轉動</span>
+        <span style="font-size:12px; color:#94a3b8; font-weight:600;">一指轉方塊・兩指旋轉／縮放</span>
         <button type="button" id="zoomToggleBtn" class="btn" style="padding:4px 10px; font-size:12px;">🔍 放大解題</button>
       </div>
       <div id="specialBanner" class="special-banner hidden">
@@ -863,19 +891,10 @@
         </div>
       </div>
       <div class="cube-arena">
-        <div id="topArrows" class="arrow-strip-h arrow-strip-top"></div>
-        <div id="leftArrows" class="arrow-strip-v arrow-strip-left"></div>
-        <canvas id="cubeCanvas" class="cube-canvas" width="280" height="280"></canvas>
-        <div id="rightArrows" class="arrow-strip-v arrow-strip-right"></div>
-        <div id="bottomArrows" class="arrow-strip-h arrow-strip-bottom"></div>
+        <canvas id="cubeCanvas" class="cube-canvas" width="320" height="320"></canvas>
       </div>
 
-      <div class="front-twist-row">
-        <button type="button" id="frontCcwBtn" class="btn" style="flex:1; font-size:12px;">↺ 正面逆時針</button>
-        <button type="button" id="frontCwBtn" class="btn" style="flex:1; font-size:12px;">↻ 正面順時針</button>
-      </div>
-
-      <p class="hint-tip">手指滑動方塊可翻轉並自動對齊三面立體視角；點擊周圍箭頭直接轉動該排／該列</p>
+      <p class="hint-tip">一指滑動方塊即可轉動該層（壓到格線不會亂轉整顆）；兩指移動／轉圈／張合可旋轉角度、換邊與縮放</p>
 
       <div id="solverPanel" class="solver-panel hidden">
         <div class="solver-header">
@@ -1106,6 +1125,7 @@
     </div>
   </div>
 
+  <button type="button" id="zoomExitXBtn" class="zoom-exit-x hidden" aria-label="退出放大">✕</button>
   <button type="button" id="exitShowcaseBtn" class="showcase-overlay-btn hidden">✕ 結束動態展示</button>
   <canvas id="confettiCanvas" class="confetti-canvas hidden"></canvas>
   <div id="toast" class="toast hidden"></div>
@@ -1186,12 +1206,7 @@
     const liveNetCanvas = document.getElementById("liveNetCanvas");
     const liveNetCtx = liveNetCanvas.getContext("2d");
     const liveNetSizeLabel = document.getElementById("liveNetSizeLabel");
-    const topArrows = document.getElementById("topArrows");
-    const bottomArrows = document.getElementById("bottomArrows");
-    const leftArrows = document.getElementById("leftArrows");
-    const rightArrows = document.getElementById("rightArrows");
-    const frontCcwBtn = document.getElementById("frontCcwBtn");
-    const frontCwBtn = document.getElementById("frontCwBtn");
+
     const solverPanel = document.getElementById("solverPanel");
     const solverTitle = document.getElementById("solverTitle");
     const solverStepText = document.getElementById("solverStepText");
@@ -2046,10 +2061,11 @@
       const half = 0.475 * unit;
       const offset = (cubeSize - 1) / 2;
       const max = cubeSize - 1;
-      const scale = 278 * (w / 280) * cubeZoom;
+      const scale = 285 * (w / 280) * cubeZoom;
       const camDist = 6.2;
 
       const quads = [];
+      window.__lastRenderedQuads = quads;
       for (const cb of cubelets) {
         if (cb.ix > 0 && cb.ix < max && cb.iy > 0 && cb.iy < max && cb.iz > 0 && cb.iz < max) continue;
         const cx = (cb.ix - offset) * unit;
@@ -2082,6 +2098,7 @@
             return [w / 2 + p[0] * k, h / 2 - p[1] * k];
           };
           quads.push({
+            cb,
             st,
             avgZ,
             dTL: proj(pTL),
@@ -2400,83 +2417,18 @@
       return null;
     }
 
-    function clearArrowHighlights() {
-      document.querySelectorAll(".hint-glow, .btn-hint-glow").forEach((el) => {
-        el.classList.remove("hint-glow", "btn-hint-glow");
-      });
-    }
-
-    function highlightControl(ctrl) {
-      clearArrowHighlights();
-      if (!ctrl) return;
-      if (ctrl.kind === "frontCW") { frontCwBtn.classList.add("btn-hint-glow"); return; }
-      if (ctrl.kind === "frontCCW") { frontCcwBtn.classList.add("btn-hint-glow"); return; }
-      const el = document.querySelector(`.arrow-btn[data-kind="${ctrl.kind}"][data-index="${ctrl.index}"]`);
-      if (el) el.classList.add("hint-glow");
-    }
-
+    function clearArrowHighlights() {}
+    function highlightControl() {}
     function describeControl(ctrl) {
-      if (!ctrl) return "依旋轉軸轉動該層";
-      if (ctrl.kind === "up") return `點擊上方第 ${ctrl.index + 1} 排箭頭（↑ 往上推）`;
-      if (ctrl.kind === "down") return `點擊下方第 ${ctrl.index + 1} 排箭頭（↓ 往下推）`;
-      if (ctrl.kind === "left") return `點擊左方第 ${ctrl.index + 1} 列箭頭（← 往左推）`;
-      if (ctrl.kind === "right") return `點擊右方第 ${ctrl.index + 1} 列箭頭（→ 往右推）`;
-      if (ctrl.kind === "frontCW") return `點擊「↻ 正面順時針」`;
-      return `點擊「↺ 正面逆時針」`;
+      if (!ctrl) return "點「下一步」或「自動示範」觀看此步轉動";
+      if (ctrl.kind === "up") return `把第 ${ctrl.index + 1} 排（直排）往上滑動`;
+      if (ctrl.kind === "down") return `把第 ${ctrl.index + 1} 排（直排）往下滑動`;
+      if (ctrl.kind === "left") return `把第 ${ctrl.index + 1} 列（橫列）往左滑動`;
+      if (ctrl.kind === "right") return `把第 ${ctrl.index + 1} 列（橫列）往右滑動`;
+      if (ctrl.kind === "frontCW") return `將正面順時針旋轉 90°`;
+      return `將正面逆時針旋轉 90°`;
     }
-
-    function buildArrowButtons() {
-      topArrows.innerHTML = "";
-      bottomArrows.innerHTML = "";
-      leftArrows.innerHTML = "";
-      rightArrows.innerHTML = "";
-
-      const stripGap = cubeSize >= 8 ? "2px" : (cubeSize >= 6 ? "3px" : "5px");
-      const arrowFont = cubeSize >= 8 ? "11px" : (cubeSize >= 6 ? "13px" : "15px");
-      const arrowRadius = cubeSize >= 7 ? "5px" : "8px";
-      topArrows.style.gap = stripGap;
-      bottomArrows.style.gap = stripGap;
-      leftArrows.style.gap = stripGap;
-      rightArrows.style.gap = stripGap;
-      topArrows.style.gridTemplateColumns = `repeat(${cubeSize}, 1fr)`;
-      bottomArrows.style.gridTemplateColumns = `repeat(${cubeSize}, 1fr)`;
-      leftArrows.style.gridTemplateRows = `repeat(${cubeSize}, 1fr)`;
-      rightArrows.style.gridTemplateRows = `repeat(${cubeSize}, 1fr)`;
-
-      for (let i = 0; i < cubeSize; i++) {
-        const up = document.createElement("button");
-        up.type = "button"; up.className = "arrow-btn";
-        up.dataset.kind = "up"; up.dataset.index = String(i);
-        up.textContent = "↑";
-        up.style.fontSize = arrowFont; up.style.borderRadius = arrowRadius;
-        up.title = `第 ${i + 1} 排往上轉`;
-        topArrows.appendChild(up);
-
-        const dn = document.createElement("button");
-        dn.type = "button"; dn.className = "arrow-btn";
-        dn.dataset.kind = "down"; dn.dataset.index = String(i);
-        dn.textContent = "↓";
-        dn.style.fontSize = arrowFont; dn.style.borderRadius = arrowRadius;
-        dn.title = `第 ${i + 1} 排往下轉`;
-        bottomArrows.appendChild(dn);
-
-        const lf = document.createElement("button");
-        lf.type = "button"; lf.className = "arrow-btn";
-        lf.dataset.kind = "left"; lf.dataset.index = String(i);
-        lf.textContent = "←";
-        lf.style.fontSize = arrowFont; lf.style.borderRadius = arrowRadius;
-        lf.title = `第 ${i + 1} 列往左轉`;
-        leftArrows.appendChild(lf);
-
-        const rt = document.createElement("button");
-        rt.type = "button"; rt.className = "arrow-btn";
-        rt.dataset.kind = "right"; rt.dataset.index = String(i);
-        rt.textContent = "→";
-        rt.style.fontSize = arrowFont; rt.style.borderRadius = arrowRadius;
-        rt.title = `第 ${i + 1} 列往右轉`;
-        rightArrows.appendChild(rt);
-      }
-    }
+    function buildArrowButtons() {}
 
     // 執行轉動動畫
     function triggerMove(move, options = {}) {
@@ -2541,27 +2493,7 @@
       requestAnimationFrame(step);
     }
 
-    // 箭頭與正面轉動事件
-    document.querySelector(".cube-arena").addEventListener("click", (e) => {
-      const btn = e.target.closest(".arrow-btn");
-      if (!btn || activeAnim) return;
-      const move = resolveViewerArrowMove(btn.dataset.kind, Number(btn.dataset.index));
-      // 如果玩家手動操作而非解法引導按鈕，先關閉舊解法避免步驟不同步
-      if (solverQueue.length > 0 && !btn.classList.contains("hint-glow")) {
-        stopSolver();
-      }
-      triggerMove(move, { recordHistory: true, countAsUser: true });
-    });
-    frontCcwBtn.addEventListener("click", () => {
-      if (activeAnim) return;
-      if (solverQueue.length > 0 && !frontCcwBtn.classList.contains("btn-hint-glow")) stopSolver();
-      triggerMove(resolveViewerArrowMove("frontCCW", 0), { recordHistory: true, countAsUser: true });
-    });
-    frontCwBtn.addEventListener("click", () => {
-      if (activeAnim) return;
-      if (solverQueue.length > 0 && !frontCwBtn.classList.contains("btn-hint-glow")) stopSolver();
-      triggerMove(resolveViewerArrowMove("frontCW", 0), { recordHistory: true, countAsUser: true });
-    });
+
 
     // 手指拖曳翻面 + 放開自動對齊 24 種三面立體視角
     function animateViewSnap(targetViewMat, onDone) {
@@ -2587,12 +2519,112 @@
       snapAnimId = requestAnimationFrame(step);
     }
 
+    // 2D 點在四邊形內檢測（用於精準判斷一指摸到哪一格貼紙）
+    function pointInQuad(px, py, q) {
+      const pts = [q.dTL, q.dTR, q.dBR, q.dBL];
+      let pos = 0, neg = 0;
+      for (let i = 0; i < 4; i++) {
+        const a = pts[i], b = pts[(i + 1) % 4];
+        const cross = (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]);
+        if (cross > 0) pos++;
+        else if (cross < 0) neg++;
+        if (pos > 0 && neg > 0) return false;
+      }
+      return true;
+    }
+
+    function clientToCanvasXY(clientX, clientY) {
+      const rect = cubeCanvas.getBoundingClientRect();
+      return [
+        (clientX - rect.left) * (cubeCanvas.width / rect.width),
+        (clientY - rect.top) * (cubeCanvas.height / rect.height)
+      ];
+    }
+
+    function hitTestSticker(canvasX, canvasY) {
+      const quads = window.__lastRenderedQuads || [];
+      // 由最前面往後面找第一個命中的貼紙
+      for (let i = quads.length - 1; i >= 0; i--) {
+        const q = quads[i];
+        if (pointInQuad(canvasX, canvasY, q)) return q;
+      }
+      return null;
+    }
+
+    // 依一指滑動方向，選出在螢幕上最吻合的切線轉層動作（任意 3D 角度都 100% 精準）
+    function resolveOneFingerTurn(hitQuad, dx, dy) {
+      const w = cubeCanvas.width;
+      const h = cubeCanvas.height;
+      const unit = 3 / cubeSize;
+      const offset = (cubeSize - 1) / 2;
+      const scale = 285 * (w / 280) * cubeZoom;
+      const camDist = 6.2;
+
+      function projWorld(x, y, z) {
+        const vx = viewMat[0] * x + viewMat[1] * y + viewMat[2] * z;
+        const vy = viewMat[3] * x + viewMat[4] * y + viewMat[5] * z;
+        const vz = viewMat[6] * x + viewMat[7] * y + viewMat[8] * z;
+        const k = scale / (camDist - vz);
+        return [w / 2 + vx * k, h / 2 - vy * k];
+      }
+
+      const cx = (hitQuad.cb.ix - offset) * unit;
+      const cy = (hitQuad.cb.iy - offset) * unit;
+      const cz = (hitQuad.cb.iz - offset) * unit;
+      const [nx, ny, nz] = hitQuad.st.n;
+      const p0 = projWorld(cx + nx * unit * 0.48, cy + ny * unit * 0.48, cz + nz * unit * 0.48);
+
+      const dragLen = Math.hypot(dx, dy) || 1;
+      const ndx = dx / dragLen, ndy = dy / dragLen;
+
+      // 從兩個平行於貼紙表面的軸向候選中，挑螢幕位移最吻合手指方向的 (axis, dir)
+      let bestMove = null;
+      let bestScore = -999;
+      const axes = ["x", "y", "z"];
+      const nAbs = [Math.abs(nx), Math.abs(ny), Math.abs(nz)];
+
+      for (let ai = 0; ai < 3; ai++) {
+        // 跳過垂直於貼紙表面的軸（那是原地自轉，不是推動該層）
+        if (nAbs[ai] === 1) continue;
+        const axis = axes[ai];
+        const layer = hitQuad.cb["i" + axis];
+        for (const dir of [1, -1]) {
+          // 計算如果把該點繞 (axis, dir) 微轉一小角度，螢幕會往哪個方向動
+          const a = dir * 0.08;
+          const c = Math.cos(a), sn = Math.sin(a);
+          let rx = cx + nx * unit * 0.48;
+          let ry = cy + ny * unit * 0.48;
+          let rz = cz + nz * unit * 0.48;
+          if (axis === "y") {
+            const tx = rx * c - rz * sn, tz = rx * sn + rz * c;
+            rx = tx; rz = tz;
+          } else if (axis === "x") {
+            const ty = ry * c + rz * sn, tz = -ry * sn + rz * c;
+            ry = ty; rz = tz;
+          } else {
+            const tx = rx * c + ry * sn, ty = -rx * sn + ry * c;
+            rx = tx; ry = ty;
+          }
+          const p1 = projWorld(rx, ry, rz);
+          const vx = p1[0] - p0[0], vy = p1[1] - p0[1];
+          const vlen = Math.hypot(vx, vy) || 1;
+          const score = (vx / vlen) * ndx + (vy / vlen) * ndy;
+          if (score > bestScore) {
+            bestScore = score;
+            bestMove = { axis, layer, dir };
+          }
+        }
+      }
+      return bestMove;
+    }
+
     const activePointers = new Map();
     let dragOrbit = false;
     let wasTwoFinger = false;
+    let hitSticker = null;
+    let stickerDragDone = false;
+    let downStartX = 0, downStartY = 0;
     let lastOrbitX = 0, lastOrbitY = 0;
-    let totalDragX = 0, totalDragY = 0;
-    let dragStartOrient = null;
     let lastPinchDist = 0;
     let lastPinchAngle = 0;
     let lastMidX = 0, lastMidY = 0;
@@ -2615,15 +2647,19 @@
       try { cubeCanvas.setPointerCapture(e.pointerId); } catch (err) {}
 
       if (activePointers.size === 1) {
-        dragOrbit = true;
         wasTwoFinger = false;
+        stickerDragDone = false;
+        downStartX = e.clientX;
+        downStartY = e.clientY;
         lastOrbitX = e.clientX;
         lastOrbitY = e.clientY;
-        totalDragX = 0;
-        totalDragY = 0;
-        dragStartOrient = findClosestOrientation(viewMat);
+        const [cx, cy] = clientToCanvasXY(e.clientX, e.clientY);
+        hitSticker = hitTestSticker(cx, cy);
+        dragOrbit = false; // 一指絕不轉動整顆魔方，只用來確認轉動單層
       } else if (activePointers.size === 2) {
         dragOrbit = false;
+        hitSticker = null;
+        stickerDragDone = false;
         wasTwoFinger = true;
         const st = getTwoPointerStats();
         lastPinchDist = st.dist;
@@ -2646,7 +2682,7 @@
 
         if (lastPinchDist > 1) {
           const factor = st.dist / lastPinchDist;
-          cubeZoom = Math.min(2.0, Math.max(0.65, cubeZoom * factor));
+          cubeZoom = Math.min(2.2, Math.max(0.6, cubeZoom * factor));
         }
         lastPinchDist = st.dist;
 
@@ -2655,21 +2691,34 @@
         if (da < -Math.PI) da += Math.PI * 2;
         lastPinchAngle = st.angle;
 
-        // 兩指順／逆時針旋轉（Z 軸）＋ 兩指平移旋轉視角
+        // 兩指同時轉換角度（X/Y）、順逆時針旋轉（Z）與縮放
         viewMat = matMul(rotZMat(-da), matMul(rotXMat(mdy * 0.012), matMul(rotYMat(mdx * 0.012), viewMat)));
         drawCube();
         return;
       }
 
-      if (!dragOrbit || wasTwoFinger) return;
-      const dx = e.clientX - lastOrbitX;
-      const dy = e.clientY - lastOrbitY;
-      lastOrbitX = e.clientX;
-      lastOrbitY = e.clientY;
-      totalDragX += dx;
-      totalDragY += dy;
-      viewMat = matMul(rotXMat(dy * 0.015), matMul(rotYMat(dx * 0.015), viewMat));
-      drawCube();
+      if (wasTwoFinger) return;
+
+      // 一指滑動：若起點壓在格線上，先保持不動；滑進明確貼紙且移動距離 >= 18px 才轉動該層
+      if (!stickerDragDone && !activeAnim) {
+        if (!hitSticker) {
+          const [cx, cy] = clientToCanvasXY(e.clientX, e.clientY);
+          hitSticker = hitTestSticker(cx, cy);
+        }
+        if (hitSticker) {
+          const dx = e.clientX - downStartX;
+          const dy = e.clientY - downStartY;
+          if (Math.hypot(dx, dy) >= 18) {
+            const move = resolveOneFingerTurn(hitSticker, dx, dy);
+            stickerDragDone = true;
+            hitSticker = null;
+            if (move) {
+              if (solverQueue.length > 0) stopSolver();
+              triggerMove(move, { recordHistory: true, countAsUser: true });
+            }
+          }
+        }
+      }
     });
 
     function finishOrbitDrag(e) {
@@ -2680,24 +2729,13 @@
       }
       if (activePointers.size > 0) return;
 
-      if (wasTwoFinger) {
-        wasTwoFinger = false;
-        dragOrbit = false;
+      if (wasTwoFinger || dragOrbit) {
         saveState();
-        return;
       }
-      if (!dragOrbit) return;
+      wasTwoFinger = false;
       dragOrbit = false;
-      let targetOrient = findClosestOrientation(viewMat);
-      const dist = Math.hypot(totalDragX, totalDragY);
-      if (dragStartOrient && targetOrient.join(",") === dragStartOrient.join(",") && dist >= 26) {
-        if (Math.abs(totalDragX) >= Math.abs(totalDragY)) {
-          targetOrient = matMul(rotY90(totalDragX > 0 ? 1 : -1), dragStartOrient);
-        } else {
-          targetOrient = matMul(rotX90(totalDragY < 0 ? -1 : 1), dragStartOrient);
-        }
-      }
-      animateViewSnap(matMul(BASE_TILT, targetOrient));
+      hitSticker = null;
+      stickerDragDone = false;
     }
     cubeCanvas.addEventListener("pointerup", finishOrbitDrag);
     cubeCanvas.addEventListener("pointercancel", finishOrbitDrag);
@@ -2706,7 +2744,7 @@
     cubeCanvas.addEventListener("wheel", (e) => {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.07 : 0.93;
-      cubeZoom = Math.min(2.0, Math.max(0.65, cubeZoom * factor));
+      cubeZoom = Math.min(2.2, Math.max(0.6, cubeZoom * factor));
       drawCube();
     }, { passive: false });
 
@@ -2874,13 +2912,21 @@
 
     const stageCard = document.getElementById("stageCard");
     const zoomToggleBtn = document.getElementById("zoomToggleBtn");
-    zoomToggleBtn.addEventListener("click", () => {
-      const zoomed = stageCard.classList.toggle("zoom-mode");
+    const zoomExitXBtn = document.getElementById("zoomExitXBtn");
+    function setZoomMode(zoomed) {
+      stageCard.classList.toggle("zoom-mode", zoomed);
+      zoomExitXBtn.classList.toggle("hidden", !zoomed);
       zoomToggleBtn.textContent = zoomed ? "✕ 退出放大" : "🔍 放大解題";
-      const targetRes = zoomed ? 420 : 280;
+      const targetRes = zoomed ? 520 : 320;
       cubeCanvas.width = targetRes;
       cubeCanvas.height = targetRes;
       drawCube();
+    }
+    zoomToggleBtn.addEventListener("click", () => {
+      setZoomMode(!stageCard.classList.contains("zoom-mode"));
+    });
+    zoomExitXBtn.addEventListener("click", () => {
+      setZoomMode(false);
     });
 
     document.getElementById("resetViewBtn").addEventListener("click", () => {
@@ -3700,8 +3746,8 @@
       if (showcaseRafId) { cancelAnimationFrame(showcaseRafId); showcaseRafId = null; }
       stageCard.classList.remove("showcase-mode");
       exitShowcaseBtn.classList.add("hidden");
-      cubeCanvas.width = 280;
-      cubeCanvas.height = 280;
+      cubeCanvas.width = 320;
+      cubeCanvas.height = 320;
       drawCube();
     }
 
