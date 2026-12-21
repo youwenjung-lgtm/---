@@ -343,6 +343,23 @@
       font-weight: 700;
       color: #fde047;
     }
+    .solver-summary {
+      font-size: 11px;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 8px;
+      padding: 6px 8px;
+      line-height: 1.45;
+      word-break: break-word;
+      max-height: 76px;
+      overflow-y: auto;
+    }
+    body.theme-light .solver-summary {
+      color: #92400e;
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(217, 119, 6, 0.35);
+    }
     .solver-step-text {
       font-size: 13px;
       color: #f8fafc;
@@ -901,6 +918,7 @@
           <span id="solverTitle">💡 還原步驟引導</span>
           <button type="button" id="closeSolverBtn" class="btn" style="padding:2px 8px; font-size:11px;">✕</button>
         </div>
+        <div id="solverSummaryBox" class="solver-summary hidden"></div>
         <div id="solverStepText" class="solver-step-text">準備產生解法…</div>
         <div class="solver-actions">
           <button type="button" id="solverStepBtn" class="btn btn-gold" style="flex:1;">下一步</button>
@@ -938,7 +956,7 @@
       <div class="section-title">
         <span>🧩 目前魔方展開狀態（即時同步）</span>
         <div style="display:flex; align-items:center; gap:6px;">
-          <button type="button" id="openManualEditorBtn" class="btn" style="padding:3px 8px; font-size:11px;">✏️ 3×3 手動擺放</button>
+          <button type="button" id="openManualEditorBtn" class="btn" style="padding:3px 8px; font-size:11px;">✏️ 手動擺放</button>
           <span id="liveNetSizeLabel" style="font-size:12px; color:#94a3b8; font-weight:600;">4×4</span>
         </div>
       </div>
@@ -994,11 +1012,11 @@
   <div id="manualEditorModal" class="modal-backdrop hidden">
     <div class="modal-card" style="max-width:400px; max-height:92dvh; overflow-y:auto;">
       <div style="display:flex; align-items:center; justify-content:space-between;">
-        <h3 style="margin:0; font-size:16px;">✏️ 3×3 手動擺放（對照現實魔方）</h3>
+        <h3 id="manualEditorTitle" style="margin:0; font-size:16px;">✏️ 手動擺放（對照現實魔方）</h3>
         <button type="button" id="closeManualEditorBtn" class="btn" style="padding:4px 9px;">✕</button>
       </div>
-      <p style="margin:0; font-size:12px; color:#94a3b8;">
-        點擊任兩格即可<strong>直接對換位置</strong>；先選一格再按「↻ 旋轉 90°」可調整圖片方向（<strong>中心塊固定</strong>）。
+      <p id="editorModeNote" style="margin:0; font-size:12px; color:#94a3b8;">
+        點擊任兩格即可<strong>直接對換位置</strong>；先選一格再按「↻ 旋轉 90°」可調整圖片方向。
       </p>
       <div id="editorNet" class="editor-net"></div>
       <div id="editorError" class="editor-error hidden"></div>
@@ -1008,6 +1026,10 @@
         <button type="button" id="editorResetBtn" class="btn" style="font-size:12px;">✨ 恢復完整六面</button>
       </div>
       <button type="button" id="editorApplySolveBtn" class="btn btn-gold" style="width:100%;">💡 套用並產生解法</button>
+      <button type="button" id="editorExportBtn" class="btn" style="width:100%; font-size:12px;">📤 複製目前狀態文字（貼給我解）</button>
+      <div id="editorExportWrap" class="hidden" style="display:flex; flex-direction:column; gap:4px;">
+        <textarea id="editorExportText" readonly rows="6" style="width:100%; font-size:11px; font-family:ui-monospace,monospace; background:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:8px; box-sizing:border-box; resize:vertical;"></textarea>
+      </div>
     </div>
   </div>
 
@@ -1116,6 +1138,11 @@
       <p style="margin:0; font-size:11px; color:#94a3b8;">
         支援標準記號 <code>U D R L F B</code>（可加 <code>'</code> 反向或 <code>2</code> 轉兩次），會以目前視角的外層慢動作演示。
       </p>
+      <div style="display:flex; flex-direction:column; gap:6px; border:1px solid #f59e0b66; background:rgba(245,158,11,0.08); border-radius:10px; padding:8px;">
+        <div style="font-size:12px; font-weight:700; color:#fde047;">📥 貼上解法步驟（固定六面・自動整合重複步數）</div>
+        <textarea id="importSolutionInput" class="input-box" rows="2" placeholder="貼上 3×3（例：R U' F2 L）或高階（例：直1+ 橫4- 前2(180°)）" style="resize:vertical; font-family:ui-monospace,monospace; font-size:12px;"></textarea>
+        <button type="button" id="importSolutionBtn" class="btn btn-gold" style="width:100%; font-size:12px;">▶ 載入並一步步引導</button>
+      </div>
       <div id="macroList" class="macro-list"></div>
       <div style="display:flex; flex-direction:column; gap:6px; border-top:1px solid #334155; padding-top:10px;">
         <input id="macroNameInput" type="text" class="input-box" placeholder="公式名稱（例如：我的換角）" maxlength="20" />
@@ -2749,6 +2776,111 @@
     }, { passive: false });
 
     // 產生當下解法（從化簡紀錄逆序推導，100% 保證連照片方向都完全還原）
+    const solverSummaryBox = document.getElementById("solverSummaryBox");
+
+    // 整合精簡轉動步數：同軸連續層彼此可交換，合併同層轉動（mod 4），消去重複與來回抵消步驟
+    function optimizeMoves(rawMoves) {
+      let current = rawMoves.map((m) => ({
+        axis: m.axis,
+        layer: m.layer,
+        dir: ((m.dir % 4) + 4) % 4
+      })).filter((m) => m.dir !== 0);
+
+      let changed = true;
+      while (changed) {
+        changed = false;
+        const next = [];
+        let i = 0;
+        while (i < current.length) {
+          const axis = current[i].axis;
+          const byLayer = new Map();
+          const layerOrder = [];
+          while (i < current.length && current[i].axis === axis) {
+            const m = current[i];
+            if (!byLayer.has(m.layer)) {
+              byLayer.set(m.layer, 0);
+              layerOrder.push(m.layer);
+            }
+            byLayer.set(m.layer, (byLayer.get(m.layer) + m.dir) % 4);
+            i++;
+          }
+          // 若同軸有多個原本分散或可合併的紀錄，標記再跑一輪
+          const rawCountInRun = layerOrder.length;
+          let emitted = 0;
+          layerOrder.sort((a, b) => a - b);
+          for (const layer of layerOrder) {
+            const d = ((byLayer.get(layer) % 4) + 4) % 4;
+            if (d === 0) {
+              changed = true;
+              continue;
+            }
+            emitted++;
+            next.push({ axis, layer, dir: d });
+          }
+          if (emitted < rawCountInRun) changed = true;
+        }
+        if (next.length < current.length) changed = true;
+        current = next;
+      }
+
+      // 產生精簡顯示版（含 180° 合併）與 90° 動畫步驟版（供畫面一步步引導）
+      const compact = current.map((m) => {
+        if (m.dir === 3) return { axis: m.axis, layer: m.layer, dir: -1 };
+        return { axis: m.axis, layer: m.layer, dir: m.dir };
+      });
+      const steps = [];
+      for (const m of compact) {
+        if (m.dir === 2) {
+          steps.push({ axis: m.axis, layer: m.layer, dir: 1 });
+          steps.push({ axis: m.axis, layer: m.layer, dir: 1 });
+        } else {
+          steps.push({ axis: m.axis, layer: m.layer, dir: m.dir });
+        }
+      }
+      return {
+        steps,
+        compact,
+        rawCount: rawMoves.length,
+        compactCount: compact.length,
+        savedCount: Math.max(0, rawMoves.length - compact.length)
+      };
+    }
+
+    function moveToCompactToken(m, n) {
+      if (n === 3) {
+        const suffix = m.dir === 2 ? "2" : (m.dir === -1 ? "'" : "");
+        if (m.axis === "y" && m.layer === 2) return (m.dir === -1 ? "U" : (m.dir === 1 ? "U'" : "U2"));
+        if (m.axis === "y" && m.layer === 0) return (m.dir === 1 ? "D" : (m.dir === -1 ? "D'" : "D2"));
+        if (m.axis === "x" && m.layer === 2) return (m.dir === -1 ? "R" : (m.dir === 1 ? "R'" : "R2"));
+        if (m.axis === "x" && m.layer === 0) return (m.dir === 1 ? "L" : (m.dir === -1 ? "L'" : "L2"));
+        if (m.axis === "z" && m.layer === 2) return (m.dir === -1 ? "F" : (m.dir === 1 ? "F'" : "F2"));
+        if (m.axis === "z" && m.layer === 0) return (m.dir === 1 ? "B" : (m.dir === -1 ? "B'" : "B2"));
+        return `M(${m.axis}${m.layer})${suffix}`;
+      }
+      const axisName = m.axis === "x" ? "直" : (m.axis === "y" ? "橫" : "前");
+      const dirTxt = m.dir === 2 ? "(180°)" : (m.dir === 1 ? "+" : "-");
+      return `${axisName}${m.layer + 1}${dirTxt}`;
+    }
+
+    function formatMovesCompact(compactMoves, n) {
+      return compactMoves.map((m) => moveToCompactToken(m, n)).join(" ");
+    }
+
+    function renderSolverSummary(optResult, sourceLabel) {
+      if (!solverSummaryBox) return;
+      if (!optResult || optResult.compact.length === 0) {
+        solverSummaryBox.classList.add("hidden");
+        solverSummaryBox.textContent = "";
+        return;
+      }
+      const seqStr = formatMovesCompact(optResult.compact, cubeSize);
+      const diffTxt = optResult.savedCount > 0
+        ? `（原 ${optResult.rawCount} 步 → 已整合精簡 <strong>${optResult.savedCount}</strong> 步，共 ${optResult.compactCount} 次轉動）`
+        : `（已檢查無重複可消步數，共 ${optResult.compactCount} 次轉動）`;
+      solverSummaryBox.innerHTML = `${sourceLabel} ${diffTxt}<div style="margin-top:4px; font-family:ui-monospace,monospace; color:#f8fafc;">${seqStr}</div>`;
+      solverSummaryBox.classList.remove("hidden");
+    }
+
     function stopSolver() {
       if (solverAutoTimer) { clearInterval(solverAutoTimer); solverAutoTimer = null; }
       solverQueue = [];
@@ -2756,6 +2888,7 @@
       solverAutoBtn.textContent = "自動示範";
       clearArrowHighlights();
       solverPanel.classList.add("hidden");
+      if (solverSummaryBox) solverSummaryBox.classList.add("hidden");
     }
 
     function updateSolverStepUI() {
@@ -2775,28 +2908,38 @@
         showToast("目前已經是還原狀態了！");
         return;
       }
+      let rawMoves = [];
+      let sourceLabel = "精簡倒推";
       if (manualColorMode && cubeSize === 3) {
         try {
           const facelets = extract3x3FaceletsFromCube();
           const tokens = solve3x3LBL(facelets);
-          solverQueue = tokens.map(solverTokenToMove);
+          rawMoves = tokens.map(solverTokenToMove);
+          sourceLabel = "3×3 層先解法";
         } catch (err) {
           showToast("目前狀態無法求解，請重新檢查擺放顏色");
           return;
         }
       } else {
         if (moveHistory.length === 0) {
-          showToast("目前沒有可倒推的轉動紀錄");
+          showToast(
+            cubeSize === 3
+              ? "目前沒有可倒推的轉動紀錄，可點「✏️ 手動擺放」直接輸入方塊位置。"
+              : `目前 ${cubeSize}×${cubeSize} 無轉動紀錄；僅 3×3 支援任意狀態從零自動求解，其他階數可先轉動或打亂後由系統整合倒推。`
+          );
           return;
         }
-        solverQueue = moveHistory.slice().reverse().map((m) => ({ axis: m.axis, layer: m.layer, dir: -m.dir }));
+        rawMoves = moveHistory.slice().reverse().map((m) => ({ axis: m.axis, layer: m.layer, dir: -m.dir }));
       }
-      if (solverQueue.length === 0) {
+      const opt = optimizeMoves(rawMoves);
+      if (opt.steps.length === 0) {
         showToast("目前已經是還原狀態了！");
         return;
       }
+      solverQueue = opt.steps;
       solverIndex = 0;
       solverPanel.classList.remove("hidden");
+      renderSolverSummary(opt, sourceLabel);
       // 若這一步剛好在目前視角看不到對應箭頭，自動滑回標準視角
       const ctrl = findMatchingControlForMove(solverQueue[0]);
       if (!ctrl) {
@@ -3276,20 +3419,21 @@
     }
 
     const EDITOR_FACE_ORDER = ["py", "px", "pz", "ny", "nx", "nz"]; // U, R, F, D, L, B
-    function get3x3FaceSlotMeta() {
+    function getFaceSlotMeta(n) {
+      const m = n - 1;
       return [
-        { key:"py", gx:1, gy:0, prop:"iy", val:2, n:[0,1,0],  getRC:(cb)=>[cb.iz, cb.ix] },
-        { key:"px", gx:2, gy:1, prop:"ix", val:2, n:[1,0,0],  getRC:(cb)=>[2-cb.iy, 2-cb.iz] },
-        { key:"pz", gx:1, gy:1, prop:"iz", val:2, n:[0,0,1],  getRC:(cb)=>[2-cb.iy, cb.ix] },
-        { key:"ny", gx:1, gy:2, prop:"iy", val:0, n:[0,-1,0], getRC:(cb)=>[2-cb.iz, cb.ix] },
-        { key:"nx", gx:0, gy:1, prop:"ix", val:0, n:[-1,0,0], getRC:(cb)=>[2-cb.iy, cb.iz] },
-        { key:"nz", gx:3, gy:1, prop:"iz", val:0, n:[0,0,-1], getRC:(cb)=>[2-cb.iy, 2-cb.ix] }
+        { key:"py", gx:1, gy:0, prop:"iy", val:m, n:[0,1,0],  fu:[1,0,0],  fv:[0,0,1],  getRC:(cb)=>[cb.iz, cb.ix] },
+        { key:"px", gx:2, gy:1, prop:"ix", val:m, n:[1,0,0],  fu:[0,0,-1], fv:[0,-1,0], getRC:(cb)=>[m-cb.iy, m-cb.iz] },
+        { key:"pz", gx:1, gy:1, prop:"iz", val:m, n:[0,0,1],  fu:[1,0,0],  fv:[0,-1,0], getRC:(cb)=>[m-cb.iy, cb.ix] },
+        { key:"ny", gx:1, gy:2, prop:"iy", val:0, n:[0,-1,0], fu:[1,0,0],  fv:[0,0,-1], getRC:(cb)=>[m-cb.iz, cb.ix] },
+        { key:"nx", gx:0, gy:1, prop:"ix", val:0, n:[-1,0,0], fu:[0,0,1],  fv:[0,-1,0], getRC:(cb)=>[m-cb.iy, cb.iz] },
+        { key:"nz", gx:3, gy:1, prop:"iz", val:0, n:[0,0,-1], fu:[-1,0,0], fv:[0,-1,0], getRC:(cb)=>[m-cb.iy, m-cb.ix] }
       ];
     }
 
     function extract3x3FaceletsFromCube() {
       const arr = new Array(54).fill("pz");
-      const meta = get3x3FaceSlotMeta();
+      const meta = getFaceSlotMeta(3);
       meta.forEach((mf, fi) => {
         for (const cb of cubelets) {
           if (cb[mf.prop] !== mf.val) continue;
@@ -3302,41 +3446,50 @@
       return arr;
     }
 
-    function extract3x3TileObjsFromCube() {
-      const arr = new Array(54).fill(null);
-      const meta = get3x3FaceSlotMeta();
+    function extractTileObjsFromCube(n) {
+      const perFace = n * n;
+      const arr = new Array(6 * perFace).fill(null);
+      const meta = getFaceSlotMeta(n);
       meta.forEach((mf, fi) => {
         for (const cb of cubelets) {
           if (cb[mf.prop] !== mf.val) continue;
           const st = cb.stickers.find((x) => x.n[0]===mf.n[0] && x.n[1]===mf.n[1] && x.n[2]===mf.n[2]);
           if (!st) continue;
           const [r, c] = mf.getRC(cb);
-          arr[fi * 9 + r * 3 + c] = { src: st.src, r: st.r, c: st.c, rot: 0 };
+          const du = st.u[0]*mf.fu[0] + st.u[1]*mf.fu[1] + st.u[2]*mf.fu[2];
+          const dv = st.u[0]*mf.fv[0] + st.u[1]*mf.fv[1] + st.u[2]*mf.fv[2];
+          let rot = 0;
+          if (dv === 1) rot = 1;
+          else if (du === -1) rot = 2;
+          else if (dv === -1) rot = 3;
+          arr[fi * perFace + r * n + c] = { src: st.src, r: st.r, c: st.c, rot };
         }
       });
       return arr;
     }
 
-    function applyTileObjsTo3x3Cube(tileObjs) {
-      createSolvedCube(3);
-      manualColorMode = true;
-      const meta = get3x3FaceSlotMeta();
+    function applyTileObjsToCube(n, tileObjs) {
+      createSolvedCube(n);
+      manualColorMode = (n === 3);
+      const perFace = n * n;
+      const meta = getFaceSlotMeta(n);
       meta.forEach((mf, fi) => {
         for (const cb of cubelets) {
           if (cb[mf.prop] !== mf.val) continue;
           const st = cb.stickers.find((x) => x.n[0]===mf.n[0] && x.n[1]===mf.n[1] && x.n[2]===mf.n[2]);
           if (!st) continue;
           const [r, c] = mf.getRC(cb);
-          const tile = tileObjs[fi * 9 + r * 3 + c];
+          const tile = tileObjs[fi * perFace + r * n + c];
+          if (!tile) continue;
           st.src = tile.src;
           st.r = tile.r;
           st.c = tile.c;
-          // 套用編輯器裡旋轉的角度（順時針轉 90° × rot）
-          let u = [...st.u], v = [...st.v];
+          // 正確對應 CSS rotate(90deg) 順時針旋轉：nu = +v, nv = -u
+          let u = [...mf.fu], v = [...mf.fv];
           const turns = ((tile.rot || 0) % 4 + 4) % 4;
           for (let t = 0; t < turns; t++) {
-            const nu = [-v[0], -v[1], -v[2]];
-            const nv = [u[0], u[1], u[2]];
+            const nu = [v[0], v[1], v[2]];
+            const nv = [-u[0], -u[1], -u[2]];
             u = nu; v = nv;
           }
           st.u = u;
@@ -3349,15 +3502,40 @@
     }
 
     const manualEditorModal = document.getElementById("manualEditorModal");
+    const manualEditorTitle = document.getElementById("manualEditorTitle");
+    const editorModeNote = document.getElementById("editorModeNote");
     const editorNet = document.getElementById("editorNet");
     const editorError = document.getElementById("editorError");
     const editorRotateBtn = document.getElementById("editorRotateBtn");
-    let editorTiles = []; // 54 個 { src, r, c, rot }
+    const editorApplySolveBtn = document.getElementById("editorApplySolveBtn");
+    let editorSize = 3;
+    let editorTiles = [];
     let selectedEditorIdx = null;
 
+    function updateEditorHeaderUI() {
+      const n = editorSize;
+      if (manualEditorTitle) {
+        manualEditorTitle.textContent = `✏️ ${n}×${n} 手動擺放（對照現實魔方）`;
+      }
+      if (editorModeNote) {
+        if (n === 3) {
+          editorModeNote.innerHTML = `點擊任兩格即可<strong>直接對換位置</strong>；先選一格再按「↻ 旋轉 90°」調整方向（<strong>中心塊固定</strong>）。套用後可自動算出精簡解法！`;
+        } else {
+          editorModeNote.innerHTML = `點擊任兩格即可<strong>直接對換位置</strong>；先選一格再按「↻ 旋轉 90°」調整方向${n % 2 === 1 ? "（<strong>中心塊固定</strong>）" : ""}。<br><span style="color:#fde68a;">※ 目前僅 3×3 支援任意擺法從零自動求解；${n}×${n} 可自訂擺放並練習，之後的轉動會由「💡 解法」自動整合重複步數倒推。</span>`;
+        }
+      }
+      if (editorApplySolveBtn) {
+        editorApplySolveBtn.textContent = n === 3 ? "💡 套用並產生精簡解法" : `✅ 套用 ${n}×${n} 擺放到魔方`;
+      }
+    }
+
     function renderManualEditor() {
+      const n = editorSize;
+      const perFace = n * n;
+      const isOdd = n % 2 === 1;
+      const mid = Math.floor(n / 2);
       editorRotateBtn.disabled = selectedEditorIdx === null;
-      const meta = get3x3FaceSlotMeta();
+      const meta = getFaceSlotMeta(n);
       editorNet.innerHTML = "";
       for (let gy = 0; gy < 3; gy++) {
         for (let gx = 0; gx < 4; gx++) {
@@ -3370,19 +3548,23 @@
           }
           const faceBox = document.createElement("div");
           faceBox.className = "editor-face";
-          for (let i = 0; i < 9; i++) {
-            const idx = fi * 9 + i;
-            const isCenter = i === 4;
-            const r = Math.floor(i / 3);
-            const c = i % 3;
+          faceBox.style.gridTemplateColumns = `repeat(${n}, 1fr)`;
+          faceBox.style.gap = n >= 7 ? "1px" : "2px";
+          for (let i = 0; i < perFace; i++) {
+            const idx = fi * perFace + i;
+            const r = Math.floor(i / n);
+            const c = i % n;
+            const isCenter = isOdd && r === mid && c === mid;
             const tile = editorTiles[idx] || { src: meta[fi].key, r, c, rot: 0 };
             const cell = document.createElement("button");
             cell.type = "button";
             cell.className = "editor-cell" + (isCenter ? " center" : "") + (selectedEditorIdx === idx ? " selected" : "");
             const imgUrl = customPhotos[tile.src] || DEFAULT_FACE_DATA[tile.src];
             cell.style.backgroundImage = `url("${imgUrl}")`;
-            cell.style.backgroundSize = "300% 300%";
-            cell.style.backgroundPosition = `${tile.c * 50}% ${tile.r * 50}%`;
+            cell.style.backgroundSize = `${n * 100}% ${n * 100}%`;
+            const px = n > 1 ? (tile.c / (n - 1)) * 100 : 0;
+            const py = n > 1 ? (tile.r / (n - 1)) * 100 : 0;
+            cell.style.backgroundPosition = `${px}% ${py}%`;
             if (tile.rot) {
               cell.style.transform = `rotate(${tile.rot * 90}deg)`;
             }
@@ -3394,7 +3576,6 @@
                 } else if (selectedEditorIdx === idx) {
                   selectedEditorIdx = null;
                 } else {
-                  // 直接對換兩格圖片（含原本的分割位置與角度）
                   const tmp = editorTiles[selectedEditorIdx];
                   editorTiles[selectedEditorIdx] = editorTiles[idx];
                   editorTiles[idx] = tmp;
@@ -3411,10 +3592,12 @@
     }
 
     function resetEditorSolved() {
+      const n = editorSize;
+      const perFace = n * n;
       editorTiles = [];
       EDITOR_FACE_ORDER.forEach((k) => {
-        for (let i = 0; i < 9; i++) {
-          editorTiles.push({ src: k, r: Math.floor(i / 3), c: i % 3, rot: 0 });
+        for (let i = 0; i < perFace; i++) {
+          editorTiles.push({ src: k, r: Math.floor(i / n), c: i % n, rot: 0 });
         }
       });
       selectedEditorIdx = null;
@@ -3422,21 +3605,58 @@
     }
 
     document.getElementById("openManualEditorBtn").addEventListener("click", () => {
-      if (cubeSize !== 3) {
-        stopSolver();
-        createSolvedCube(3);
-        sizeSelect.value = "3";
-        viewMat = [...BASE_TILT];
-        drawCube();
-        saveState();
-        showToast("已自動切換為 3×3 以開啟手動擺放");
-      }
-      editorTiles = extract3x3TileObjsFromCube();
+      editorSize = cubeSize;
+      editorTiles = extractTileObjsFromCube(editorSize);
       selectedEditorIdx = null;
       editorError.classList.add("hidden");
+      updateEditorHeaderUI();
       renderManualEditor();
       manualEditorModal.classList.remove("hidden");
     });
+    const editorExportWrap = document.getElementById("editorExportWrap");
+    const editorExportText = document.getElementById("editorExportText");
+    function formatEditorExportText() {
+      const codeMap = { py:"U", px:"R", pz:"F", ny:"D", nx:"L", nz:"B" };
+      const nameMap = { py:"上(星夜)", px:"右(麥田)", pz:"前(包紮自畫像)", ny:"下(隆河星夜)", nx:"左(向日葵)", nz:"後(自畫像)" };
+      const n = editorSize;
+      const perFace = n * n;
+      const lines = [
+        `[梵谷魔方 ${n}x${n}]`,
+        `面代號: U=上(星夜) R=右(麥田) F=前(包紮自畫像) D=下(隆河星夜) L=左(向日葵) B=後(自畫像)`,
+        `格格式: 來源面列行(0起算)，若有旋轉順時針加°90/°180/°270`
+      ];
+      EDITOR_FACE_ORDER.forEach((fk, fi) => {
+        lines.push(`${codeMap[fk]} ${nameMap[fk]}:`);
+        for (let r = 0; r < n; r++) {
+          const rowTokens = [];
+          for (let c = 0; c < n; c++) {
+            const tile = editorTiles[fi * perFace + r * n + c];
+            const rot = ((tile.rot || 0) % 4 + 4) % 4;
+            const rotStr = rot === 0 ? "" : `°${rot * 90}`;
+            rowTokens.push(`${codeMap[tile.src]}${tile.r}${tile.c}${rotStr}`);
+          }
+          lines.push("  " + rowTokens.join(" "));
+        }
+      });
+      return lines.join("\n");
+    }
+
+    document.getElementById("editorExportBtn").addEventListener("click", async () => {
+      const out = formatEditorExportText();
+      editorExportText.value = out;
+      editorExportWrap.classList.remove("hidden");
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(out);
+          showToast("已複製魔方狀態！直接貼上對話就可以幫你解");
+          return;
+        }
+      } catch (e) {}
+      editorExportText.focus();
+      editorExportText.select();
+      showToast("已產生狀態文字，請全選複製並貼到對話");
+    });
+
     document.getElementById("closeManualEditorBtn").addEventListener("click", () => {
       manualEditorModal.classList.add("hidden");
     });
@@ -3447,36 +3667,54 @@
       renderManualEditor();
     });
     document.getElementById("editorLoadCurrentBtn").addEventListener("click", () => {
-      editorTiles = extract3x3TileObjsFromCube();
+      editorSize = cubeSize;
+      editorTiles = extractTileObjsFromCube(editorSize);
       selectedEditorIdx = null;
       editorError.classList.add("hidden");
+      updateEditorHeaderUI();
       renderManualEditor();
     });
     document.getElementById("editorResetBtn").addEventListener("click", () => {
       resetEditorSolved();
       renderManualEditor();
     });
-    document.getElementById("editorApplySolveBtn").addEventListener("click", () => {
-      const colorFacelets = editorTiles.map((t) => t.src);
-      let tokens;
-      try {
-        tokens = solve3x3LBL(colorFacelets);
-      } catch (err) {
-        editorError.textContent = "這個擺法無法組成合法的 3×3 魔方：" + (err.message || "請檢查對換的邊塊或角塊是否正確。");
-        editorError.classList.remove("hidden");
-        return;
+    editorApplySolveBtn.addEventListener("click", () => {
+      if (editorSize === 3) {
+        const colorFacelets = editorTiles.map((t) => t.src);
+        let tokens;
+        try {
+          tokens = solve3x3LBL(colorFacelets);
+        } catch (err) {
+          editorError.textContent = "這個擺法無法組成合法的 3×3 魔方：" + (err.message || "請檢查對換的邊塊或角塊是否正確。");
+          editorError.classList.remove("hidden");
+          return;
+        }
+        manualEditorModal.classList.add("hidden");
+        applyTileObjsToCube(3, editorTiles);
+        if (tokens.length === 0) {
+          showToast("目前已經是六面還原狀態囉！");
+          return;
+        }
+        const rawMoves = tokens.map(solverTokenToMove);
+        const opt = optimizeMoves(rawMoves);
+        solverQueue = opt.steps;
+        solverIndex = 0;
+        solverPanel.classList.remove("hidden");
+        renderSolverSummary(opt, "3×3 層先解法");
+        animateViewSnap([...BASE_TILT], updateSolverStepUI);
+        showToast(
+          opt.savedCount > 0
+            ? `已整合精簡 ${opt.savedCount} 步（原 ${opt.rawCount} 步 → ${opt.compactCount} 次轉動）！`
+            : `已產生 ${opt.compactCount} 步解法引導！`
+        );
+      } else {
+        manualEditorModal.classList.add("hidden");
+        stopSolver();
+        applyTileObjsToCube(editorSize, editorTiles);
+        moveHistory = [];
+        saveState();
+        showToast(`已套用自訂 ${editorSize}×${editorSize} 擺放！之後轉動即可用「💡 解法」整合倒推。`);
       }
-      manualEditorModal.classList.add("hidden");
-      applyTileObjsTo3x3Cube(editorTiles);
-      if (tokens.length === 0) {
-        showToast("目前已經是六面還原狀態囉！");
-        return;
-      }
-      solverQueue = tokens.map(solverTokenToMove);
-      solverIndex = 0;
-      solverPanel.classList.remove("hidden");
-      animateViewSnap([...BASE_TILT], updateSolverStepUI);
-      showToast(`已產生 ${tokens.length} 步解法引導！`);
     });
 
     // 新功能按鈕事件
@@ -3954,6 +4192,84 @@
       renderMacroList();
       document.getElementById("macrosModal").classList.remove("hidden");
     });
+    function parseSolutionSequence(seqStr, n) {
+      const cleaned = (seqStr || "")
+        .replace(/[’‘]/g, "'")
+        .replace(/[，,]/g, " ")
+        .trim();
+      if (!cleaned) return null;
+      const parts = cleaned.split(/\s+/);
+      const max = n - 1;
+      const rawMoves = [];
+      for (const tok of parts) {
+        // 支援高階本機格式：直1+ / 橫4- / 前2(180°)
+        const zh = tok.match(/^([直橫前])(\d+)(\+|-|\(180°\)|180°|2)$/);
+        if (zh) {
+          const axis = zh[1] === "直" ? "x" : (zh[1] === "橫" ? "y" : "z");
+          const layer = parseInt(zh[2], 10) - 1;
+          if (layer < 0 || layer > max) return null;
+          if (zh[3] === "+") rawMoves.push({ axis, layer, dir: 1 });
+          else if (zh[3] === "-") rawMoves.push({ axis, layer, dir: -1 });
+          else {
+            rawMoves.push({ axis, layer, dir: 1 });
+            rawMoves.push({ axis, layer, dir: 1 });
+          }
+          continue;
+        }
+        // 支援標準外層記號：U D R L F B + ' / 2（固定以標準正視角為基準，不隨相機旋轉跑掉）
+        const std = tok.match(/^([UDRLFB])(['2]?)$/);
+        if (std) {
+          const f = std[1], mod = std[2];
+          const baseMap = {
+            U: { axis:"y", layer:max, dir:-1 },
+            D: { axis:"y", layer:0,   dir:1  },
+            R: { axis:"x", layer:max, dir:-1 },
+            L: { axis:"x", layer:0,   dir:1  },
+            F: { axis:"z", layer:max, dir:-1 },
+            B: { axis:"z", layer:0,   dir:1  }
+          };
+          const base = baseMap[f];
+          if (mod === "2") {
+            rawMoves.push({ axis: base.axis, layer: base.layer, dir: 1 });
+            rawMoves.push({ axis: base.axis, layer: base.layer, dir: 1 });
+          } else if (mod === "'") {
+            rawMoves.push({ axis: base.axis, layer: base.layer, dir: -base.dir });
+          } else {
+            rawMoves.push({ axis: base.axis, layer: base.layer, dir: base.dir });
+          }
+          continue;
+        }
+        return null;
+      }
+      return rawMoves.length > 0 ? rawMoves : null;
+    }
+
+    document.getElementById("importSolutionBtn").addEventListener("click", () => {
+      const inp = document.getElementById("importSolutionInput");
+      const rawMoves = parseSolutionSequence(inp.value, cubeSize);
+      if (!rawMoves) {
+        showToast("格式無法辨識，請貼上 U/D/R/L/F/B 或 直/橫/前 步驟");
+        return;
+      }
+      const opt = optimizeMoves(rawMoves);
+      if (opt.steps.length === 0) {
+        showToast("這組步驟互相抵消後為 0 步");
+        return;
+      }
+      document.getElementById("macrosModal").classList.add("hidden");
+      stopSolver();
+      solverQueue = opt.steps;
+      solverIndex = 0;
+      solverPanel.classList.remove("hidden");
+      renderSolverSummary(opt, "已匯入解法");
+      animateViewSnap([...BASE_TILT], updateSolverStepUI);
+      showToast(
+        opt.savedCount > 0
+          ? `已匯入並整合精簡 ${opt.savedCount} 步（共 ${opt.compactCount} 次轉動）`
+          : `已匯入 ${opt.compactCount} 次轉動，點「下一步」或「自動示範」`
+      );
+    });
+
     document.getElementById("closeMacrosBtn").addEventListener("click", () => {
       document.getElementById("macrosModal").classList.add("hidden");
     });
