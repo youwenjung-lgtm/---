@@ -1115,7 +1115,10 @@
         <button type="button" id="editorResetBtn" class="btn" style="font-size:12px;">✨ 恢復完整六面</button>
       </div>
       <button type="button" id="editorApplySolveBtn" class="btn btn-gold" style="width:100%;">💡 套用並產生解法</button>
-      <button type="button" id="editorExportBtn" class="btn" style="width:100%; font-size:12px;">📤 複製目前狀態文字（貼給我解）</button>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button type="button" id="editorExportBtn" class="btn" style="font-size:12px;">📤 複製狀態文字</button>
+        <button type="button" id="editorImportBtn" class="btn" style="font-size:12px;">📥 匯入狀態文字</button>
+      </div>
       <div id="editorExportWrap" class="hidden" style="display:flex; flex-direction:column; gap:4px;">
         <textarea id="editorExportText" readonly rows="6" style="width:100%; font-size:11px; font-family:ui-monospace,monospace; background:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:8px; box-sizing:border-box; resize:vertical;"></textarea>
       </div>
@@ -3792,7 +3795,69 @@
       } catch (e) {}
       editorExportText.focus();
       editorExportText.select();
-      showToast("已產生狀態文字，請全選複製並貼到對話");
+      showToast("已產生狀態文字，請全選複製並貼到對話或備忘錄");
+    });
+
+    function parseEditorExportText(raw) {
+      const codeToKey = { U:"py", R:"px", F:"pz", D:"ny", L:"nx", B:"nz" };
+      const lines = (raw || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      let n = null;
+      for (const l of lines) {
+        const hm = l.match(/(\d+)\s*[x×]\s*(\d+)/i);
+        if (hm) {
+          const a = parseInt(hm[1], 10);
+          if (a >= 2 && a <= 9) { n = a; break; }
+        }
+      }
+      if (!n) return null;
+      const tiles = [];
+      for (const l of lines) {
+        if (l.startsWith("[") || l.startsWith("面代號") || l.startsWith("格格式") || /^[URFDLB]\s/.test(l) || /^[URFDLB]:/.test(l)) {
+          continue;
+        }
+        const toks = l.split(/\s+/);
+        if (toks.length !== n) continue;
+        for (const t of toks) {
+          const tm = t.match(/^([URFDLB])(\d)(\d)(?:°(90|180|270))?$/);
+          if (!tm) return null;
+          const src = codeToKey[tm[1]];
+          const r = parseInt(tm[2], 10);
+          const c = parseInt(tm[3], 10);
+          if (r >= n || c >= n) return null;
+          const rot = tm[4] ? (parseInt(tm[4], 10) / 90) : 0;
+          tiles.push({ src, r, c, rot });
+        }
+      }
+      if (tiles.length !== 6 * n * n) return null;
+      return { n, tiles };
+    }
+
+    document.getElementById("editorImportBtn").addEventListener("click", () => {
+      if (editorExportWrap.classList.contains("hidden")) {
+        editorExportText.readOnly = false;
+        editorExportText.value = "";
+        editorExportText.placeholder = "貼上之前存的 [梵谷魔方 4x4] 狀態文字，再按一次「📥 匯入狀態文字」";
+        editorExportWrap.classList.remove("hidden");
+        editorExportText.focus();
+        showToast("請貼上狀態文字，再按一次「📥 匯入狀態文字」");
+        return;
+      }
+      editorExportText.readOnly = false;
+      const parsed = parseEditorExportText(editorExportText.value);
+      if (!parsed) {
+        showToast("格式無法辨識，請確認完整貼上 [梵谷魔方 NxN] 與六面資料");
+        return;
+      }
+      editorSize = parsed.n;
+      editorTiles = parsed.tiles;
+      selectedEditorIdx = null;
+      editorError.classList.add("hidden");
+      if (cubeSize !== parsed.n) {
+        sizeSelect.value = String(parsed.n);
+      }
+      updateEditorHeaderUI();
+      renderManualEditor();
+      showToast(`已載入 ${parsed.n}×${parsed.n} 儲存情境！按下方「套用」就能開始重解`);
     });
 
     document.getElementById("closeManualEditorBtn").addEventListener("click", () => {
