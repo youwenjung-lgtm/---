@@ -332,6 +332,16 @@
       gap: 8px;
       width: 100%;
     }
+    .pill-toggle.recording {
+      background: #dc2626 !important;
+      border-color: #f87171 !important;
+      color: #ffffff !important;
+      animation: recPulse 1.1s ease-in-out infinite;
+    }
+    @keyframes recPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.55); }
+      50% { box-shadow: 0 0 0 5px rgba(248, 113, 113, 0); }
+    }
     .active-macro-bar {
       width: 100%;
       background: #0f172a;
@@ -1015,6 +1025,7 @@
         <button type="button" id="openCardBtn" class="pill-toggle">🎉 紀念卡</button>
         <button type="button" id="materialToggleBtn" class="pill-toggle">🧊 經典材質</button>
         <button type="button" id="openMacrosBtn" class="pill-toggle">📚 公式本</button>
+        <button type="button" id="recordMacroBtn" class="pill-toggle">🔴 錄製公式</button>
         <button type="button" id="openSpecialModesBtn" class="pill-toggle" style="border-color:#f59e0b;">🎮 特別模式</button>
       </div>
       <div class="action-grid-2">
@@ -1918,7 +1929,25 @@
     }
 
     // 紀錄與化簡步數（相消反向同層操作）
+    let isRecordingMacro = false;
+    let recordedMacroMoves = [];
+    function updateRecordMacroBtn() {
+      const btn = document.getElementById("recordMacroBtn");
+      if (!btn) return;
+      if (isRecordingMacro) {
+        btn.classList.add("recording");
+        btn.textContent = `⏹ 停止錄製 (${recordedMacroMoves.length})`;
+      } else {
+        btn.classList.remove("recording");
+        btn.textContent = "🔴 錄製公式";
+      }
+    }
+
     function pushToHistory(move) {
+      if (isRecordingMacro) {
+        recordedMacroMoves.push({ axis: move.axis, layer: move.layer, dir: move.dir });
+        updateRecordMacroBtn();
+      }
       const prev = moveHistory[moveHistory.length - 1];
       if (prev && prev.axis === move.axis && prev.layer === move.layer && prev.dir === -move.dir) {
         moveHistory.pop();
@@ -3143,6 +3172,10 @@
     document.getElementById("undoBtn").addEventListener("click", () => {
       if (activeAnim || moveHistory.length === 0) return;
       const last = moveHistory.pop();
+      if (isRecordingMacro && recordedMacroMoves.length > 0) {
+        recordedMacroMoves.pop();
+        updateRecordMacroBtn();
+      }
       if (!solverPanel.classList.contains("hidden") && solverIndex > 0) {
         if (solverAutoTimer) {
           clearInterval(solverAutoTimer);
@@ -4343,6 +4376,52 @@
         listEl.appendChild(row);
       }
     }
+
+    function formatLayerMovesUnified(compactMoves) {
+      return compactMoves.map((m) => {
+        const axisName = m.axis === "x" ? "直" : (m.axis === "y" ? "橫" : "前");
+        const dirTxt = m.dir === 2 ? "(180°)" : (m.dir === 1 ? "+" : "-");
+        return `${axisName}${m.layer + 1}${dirTxt}`;
+      }).join(" ");
+    }
+
+    document.getElementById("recordMacroBtn").addEventListener("click", () => {
+      if (!isRecordingMacro) {
+        isRecordingMacro = true;
+        recordedMacroMoves = [];
+        updateRecordMacroBtn();
+        showToast("開始錄製公式！轉完再按「⏹ 停止錄製」就會自動寫入公式本");
+        return;
+      }
+      isRecordingMacro = false;
+      const raw = recordedMacroMoves.slice();
+      recordedMacroMoves = [];
+      updateRecordMacroBtn();
+      if (raw.length === 0) {
+        showToast("沒有錄到任何轉動，已取消錄製");
+        return;
+      }
+      const opt = optimizeMoves(raw);
+      if (opt.compact.length === 0) {
+        showToast("剛剛的步驟互相抵消為 0 步，已取消");
+        return;
+      }
+      const seqStr = formatLayerMovesUnified(opt.compact);
+      const seqInput = document.getElementById("macroSeqInput");
+      const nameInput = document.getElementById("macroNameInput");
+      if (seqInput) seqInput.value = seqStr;
+      renderMacroList();
+      document.getElementById("macrosModal").classList.remove("hidden");
+      if (nameInput) {
+        nameInput.placeholder = `我的 ${cubeSize}×${cubeSize} 公式（例：換角）`;
+        nameInput.scrollIntoView({ block: "center" });
+      }
+      showToast(
+        opt.savedCount > 0
+          ? `已錄製並精簡 ${opt.savedCount} 步（剩 ${opt.compactCount} 步）！填名稱按儲存即可`
+          : `已錄製 ${opt.compactCount} 步！填名稱按儲存即可`
+      );
+    });
 
     document.getElementById("openMacrosBtn").addEventListener("click", () => {
       renderMacroList();
