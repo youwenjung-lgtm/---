@@ -11,6 +11,12 @@
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>梵谷照片魔術方塊</title>
   <style>
+    html, body {
+      overflow-anchor: none;
+    }
+    .btn, .pill-toggle, .slot-pill, .select-pill, button {
+      touch-action: manipulation;
+    }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0;
@@ -357,17 +363,25 @@
       font-family: ui-monospace, monospace;
       font-size: 11px;
       color: #cbd5e1;
-      line-height: 1.5;
+      line-height: 1.55;
       word-break: break-word;
+      height: 44px;
+      overflow-y: auto;
+      overflow-anchor: none;
+      padding: 2px 0;
     }
     body.theme-light .active-macro-seq {
       color: #334155;
     }
+    .active-macro-seq span {
+      display: inline-block;
+      padding: 1px 3px;
+      border-radius: 4px;
+      margin: 0 1px;
+    }
     .active-macro-seq .tok-cur {
       background: #f59e0b;
       color: #0f172a;
-      padding: 1px 4px;
-      border-radius: 4px;
       font-weight: 700;
     }
     .active-macro-seq .tok-done {
@@ -3128,8 +3142,19 @@
 
     document.getElementById("undoBtn").addEventListener("click", () => {
       if (activeAnim || moveHistory.length === 0) return;
-      stopSolver();
       const last = moveHistory.pop();
+      if (!solverPanel.classList.contains("hidden") && solverIndex > 0) {
+        if (solverAutoTimer) {
+          clearInterval(solverAutoTimer);
+          solverAutoTimer = null;
+          solverAutoBtn.textContent = "自動示範";
+        }
+        solverIndex -= 1;
+        updateSolverStepUI();
+      } else if (loadedMacro && loadedMacro.idx > 0 && !loadedMacro.timer) {
+        loadedMacro.idx -= 1;
+        renderActiveMacroBar();
+      }
       triggerMove({ axis: last.axis, layer: last.layer, dir: -last.dir }, { recordHistory: false, countAsUser: false });
     });
 
@@ -4431,6 +4456,11 @@
         return `<span>${tok}</span>`;
       }).join(" ");
       activeMacroStepBtn.textContent = loadedMacro.idx >= total ? "👣 從頭再走一步" : "👣 步進（下一步）";
+      const curEl = activeMacroSeq.querySelector(".tok-cur");
+      if (curEl) {
+        const top = curEl.offsetTop - activeMacroSeq.offsetTop - 6;
+        activeMacroSeq.scrollTop = Math.max(0, top);
+      }
     }
 
     function loadMacroToMainBar(seqStr, name) {
