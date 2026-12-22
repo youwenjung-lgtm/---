@@ -1221,6 +1221,14 @@
         <input id="macroSeqInput" type="text" class="input-box" placeholder="步驟（例：直3+ 橫4- 或 R U R' U'）" />
         <button type="button" id="addMacroBtn" class="btn btn-primary" style="width:100%;">＋ 儲存自訂公式</button>
       </div>
+      <div style="display:flex; flex-direction:column; gap:6px; border-top:1px solid #334155; padding-top:10px;">
+        <div style="font-size:12px; font-weight:700; color:#cbd5e1;">🗂 備份到備忘錄／從備忘錄匯入</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+          <button type="button" id="exportMacrosBtn" class="btn" style="font-size:11px;">📤 匯出備份文字</button>
+          <button type="button" id="importMacrosBtn" class="btn" style="font-size:11px;">📥 匯入備份文字</button>
+        </div>
+        <textarea id="macroBackupText" class="input-box hidden" rows="4" placeholder="一行一組：名稱 | 步驟" style="font-family:ui-monospace,monospace; font-size:11px; resize:vertical;"></textarea>
+      </div>
     </div>
   </div>
 
@@ -4526,6 +4534,73 @@
       document.getElementById("macroSeqInput").value = "";
       renderMacroList();
       showToast(`已儲存「${name}」`);
+    });
+
+    function formatMacrosBackupText() {
+      if (customMacros.length === 0) return "";
+      return customMacros.map((m) => `${m.name} | ${m.seq}`).join("\n");
+    }
+
+    function parseMacrosBackupText(raw) {
+      const lines = (raw || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      const parsed = [];
+      for (const line of lines) {
+        if (line.startsWith("#")) continue;
+        const barIdx = line.indexOf("|");
+        if (barIdx === -1) continue;
+        const name = line.slice(0, barIdx).trim();
+        const rawSeq = line.slice(barIdx + 1).trim();
+        const seq = /[直橫前]/.test(rawSeq) ? rawSeq : rawSeq.toUpperCase();
+        if (!name || !resolveUnifiedMacroMoves(seq)) continue;
+        parsed.push({ name: name.slice(0, 24), seq });
+      }
+      return parsed;
+    }
+
+    const macroBackupText = document.getElementById("macroBackupText");
+    document.getElementById("exportMacrosBtn").addEventListener("click", async () => {
+      if (customMacros.length === 0) {
+        showToast("目前還沒有自訂公式可以備份");
+        return;
+      }
+      const out = formatMacrosBackupText();
+      macroBackupText.value = out;
+      macroBackupText.classList.remove("hidden");
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(out);
+          showToast(`已複製 ${customMacros.length} 組自訂公式，貼到備忘錄即可保存！`);
+          return;
+        }
+      } catch (e) {}
+      macroBackupText.focus();
+      macroBackupText.select();
+      showToast("已產生備份文字，請長按全選複製到備忘錄");
+    });
+
+    document.getElementById("importMacrosBtn").addEventListener("click", () => {
+      if (macroBackupText.classList.contains("hidden")) {
+        macroBackupText.value = "";
+        macroBackupText.classList.remove("hidden");
+        macroBackupText.focus();
+        showToast("請把備忘錄存的公式貼進文字框，再按一次「匯入備份文字」");
+        return;
+      }
+      const items = parseMacrosBackupText(macroBackupText.value);
+      if (items.length === 0) {
+        showToast("找不到有效公式，請用「名稱 | 步驟」一行一組格式");
+        return;
+      }
+      let added = 0;
+      for (const it of items) {
+        const dup = customMacros.some((m) => m.name === it.name && m.seq === it.seq);
+        if (dup) continue;
+        customMacros.push({ id: "c_" + Date.now() + "_" + added, name: it.name, seq: it.seq, builtin: false });
+        added++;
+      }
+      saveCustomMacros();
+      renderMacroList();
+      showToast(added > 0 ? `已匯入 ${added} 組自訂公式！` : "這些公式都已經在清單裡了");
     });
 
     document.getElementById("saveSlotsBar").addEventListener("click", (e) => {
