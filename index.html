@@ -143,6 +143,7 @@
     }
     .stage-card.zoom-mode .stage-zoom-row,
     .stage-card.zoom-mode .solver-panel,
+    .stage-card.zoom-mode .active-macro-bar,
     .stage-card.zoom-mode .action-grid,
     .stage-card.zoom-mode .action-grid-2,
     .stage-card.zoom-mode .stage-tools-row,
@@ -324,6 +325,53 @@
       grid-template-columns: 1fr 1fr;
       gap: 8px;
       width: 100%;
+    }
+    .active-macro-bar {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid #38bdf8;
+      border-radius: 12px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    body.theme-light .active-macro-bar {
+      background: #f0f9ff;
+      border-color: #0284c7;
+      color: #0f172a;
+    }
+    .active-macro-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #7dd3fc;
+    }
+    body.theme-light .active-macro-head {
+      color: #0369a1;
+    }
+    .active-macro-seq {
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      color: #cbd5e1;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+    body.theme-light .active-macro-seq {
+      color: #334155;
+    }
+    .active-macro-seq .tok-cur {
+      background: #f59e0b;
+      color: #0f172a;
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+    .active-macro-seq .tok-done {
+      opacity: 0.45;
     }
     .solver-panel {
       width: 100%;
@@ -731,6 +779,7 @@
     .stage-card.showcase-mode .stage-zoom-row,
     .stage-card.showcase-mode .front-twist-row,
     .stage-card.showcase-mode .solver-panel,
+    .stage-card.showcase-mode .active-macro-bar,
     .stage-card.showcase-mode .action-grid,
     .stage-card.showcase-mode .action-grid-2,
     .stage-card.showcase-mode .stage-tools-row,
@@ -923,6 +972,21 @@
         <div class="solver-actions">
           <button type="button" id="solverStepBtn" class="btn btn-gold" style="flex:1;">下一步</button>
           <button type="button" id="solverAutoBtn" class="btn btn-primary" style="flex:1;">自動示範</button>
+        </div>
+      </div>
+
+      <div id="activeMacroBar" class="active-macro-bar hidden">
+        <div class="active-macro-head">
+          <span id="activeMacroTitle">📌 已載入公式</span>
+          <div style="display:flex; gap:4px;">
+            <button type="button" id="activeMacroResetBtn" class="btn" style="padding:2px 7px; font-size:11px;" title="從第 1 步重來">↺</button>
+            <button type="button" id="activeMacroCloseBtn" class="btn" style="padding:2px 7px; font-size:11px;" title="關閉公式列">✕</button>
+          </div>
+        </div>
+        <div id="activeMacroSeq" class="active-macro-seq"></div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" id="activeMacroStepBtn" class="btn btn-primary" style="flex:1; font-size:12px;">👣 步進（下一步）</button>
+          <button type="button" id="activeMacroRunBtn" class="btn btn-gold" style="flex:1; font-size:12px;">▶ 執行</button>
         </div>
       </div>
 
@@ -1136,8 +1200,16 @@
         <button type="button" id="closeMacrosBtn" class="btn" style="padding:4px 9px;">✕</button>
       </div>
       <p style="margin:0; font-size:11px; color:#94a3b8;">
-        支援標準記號 <code>U D R L F B</code>（可加 <code>'</code> 反向或 <code>2</code> 轉兩次），會以目前視角的外層慢動作演示。
+        已統一格式！自訂公式與匯入解法皆支援 <code>直/橫/前</code> 層數記號（例：<code>直3+ 橫4- 直2- 橫4+</code>）及標準 <code>U D R L F B</code>。
       </p>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px;">
+        <span style="color:#cbd5e1;">自動播放速度</span>
+        <select id="macroSpeedSelect" class="select-pill" style="font-size:12px; padding:4px 8px;">
+          <option value="950">🐢 慢速（0.95 秒／步）</option>
+          <option value="550" selected>🚶 中速（0.55 秒／步）</option>
+          <option value="260">⚡ 快速（0.26 秒／步）</option>
+        </select>
+      </div>
       <div style="display:flex; flex-direction:column; gap:6px; border:1px solid #f59e0b66; background:rgba(245,158,11,0.08); border-radius:10px; padding:8px;">
         <div style="font-size:12px; font-weight:700; color:#fde047;">📥 貼上解法步驟（固定六面・自動整合重複步數）</div>
         <textarea id="importSolutionInput" class="input-box" rows="2" placeholder="貼上 3×3（例：R U' F2 L）或高階（例：直1+ 橫4- 前2(180°)）" style="resize:vertical; font-family:ui-monospace,monospace; font-size:12px;"></textarea>
@@ -1146,7 +1218,7 @@
       <div id="macroList" class="macro-list"></div>
       <div style="display:flex; flex-direction:column; gap:6px; border-top:1px solid #334155; padding-top:10px;">
         <input id="macroNameInput" type="text" class="input-box" placeholder="公式名稱（例如：我的換角）" maxlength="20" />
-        <input id="macroSeqInput" type="text" class="input-box" placeholder="步驟（例如：R U R' U'）" />
+        <input id="macroSeqInput" type="text" class="input-box" placeholder="步驟（例：直3+ 橫4- 或 R U R' U'）" />
         <button type="button" id="addMacroBtn" class="btn btn-primary" style="width:100%;">＋ 儲存自訂公式</button>
       </div>
     </div>
@@ -2993,7 +3065,7 @@
           return;
         }
         if (!activeAnim) executeNextSolverStep();
-      }, 260);
+      }, getMacroDelayMs());
     });
 
     // 打亂、退回、切換階數、重置
@@ -4057,6 +4129,7 @@
 
     const STORAGE_MACROS_KEY = "vangogh_cube_macros_v1";
     const DEFAULT_MACROS = [
+      { id: "d6", name: "4×4 換心 3 循環 (前→上→後)", seq: "直3+ 橫4- 直2- 橫4+ 直3- 橫4- 直2+ 橫4+", builtin: true },
       { id: "d1", name: "右手四步 (Sexy Move)", seq: "R U R' U'", builtin: true },
       { id: "d2", name: "左手四步", seq: "L' U' L U", builtin: true },
       { id: "d3", name: "Sune 頂層轉角", seq: "R U R' U R U2 R'", builtin: true },
@@ -4117,16 +4190,36 @@
       return { axis: def.axis, layer: def.layer, dir: inv ? -def.dir : def.dir };
     }
 
+    function getMacroDelayMs() {
+      const sel = document.getElementById("macroSpeedSelect");
+      return sel ? (parseInt(sel.value, 10) || 550) : 550;
+    }
+
+    function resolveUnifiedMacroMoves(seqStr) {
+      const hasZh = /[直橫前]/.test(seqStr || "");
+      if (hasZh) {
+        const ms = parseSolutionSequence(seqStr, cubeSize);
+        return ms ? { moves: ms, isFixedWorld: true } : null;
+      }
+      const tokens = parseMacroSequence(seqStr);
+      if (tokens) {
+        return { moves: tokens.map(resolveMacroTokenForCurrentView), isFixedWorld: false };
+      }
+      const fallback = parseSolutionSequence(seqStr, cubeSize);
+      return fallback ? { moves: fallback, isFixedWorld: true } : null;
+    }
+
     let macroTimerId = null;
     function runMacroSequence(seqStr, name) {
-      const tokens = parseMacroSequence(seqStr);
-      if (!tokens) { showToast("公式格式有誤，請使用 U D R L F B"); return; }
+      const res = resolveUnifiedMacroMoves(seqStr);
+      if (!res) { showToast("公式格式有誤（支援 直/橫/前 或 U D R L F B）"); return; }
       if (macroTimerId) { clearInterval(macroTimerId); macroTimerId = null; }
-      const moves = tokens.map(resolveMacroTokenForCurrentView);
+      const moves = res.moves;
       document.getElementById("macrosModal").classList.add("hidden");
       stopSolver();
       let idx = 0;
-      showToast(`開始慢動作執行：${name}`);
+      showToast(`開始執行：${name}`);
+      const delay = getMacroDelayMs();
       macroTimerId = setInterval(() => {
         if (idx >= moves.length) {
           clearInterval(macroTimerId);
@@ -4137,7 +4230,26 @@
           const mv = moves[idx++];
           triggerMove(mv, { recordHistory: true, countAsUser: true });
         }
-      }, 260);
+      }, delay);
+    }
+
+    function stepMacroSequence(seqStr, name) {
+      const res = resolveUnifiedMacroMoves(seqStr);
+      if (!res) { showToast("公式格式有誤（支援 直/橫/前 或 U D R L F B）"); return; }
+      if (macroTimerId) { clearInterval(macroTimerId); macroTimerId = null; }
+      const opt = optimizeMoves(res.moves);
+      document.getElementById("macrosModal").classList.add("hidden");
+      stopSolver();
+      solverQueue = opt.steps;
+      solverIndex = 0;
+      solverPanel.classList.remove("hidden");
+      renderSolverSummary(opt, `公式「${name}」`);
+      if (res.isFixedWorld) {
+        animateViewSnap([...BASE_TILT], updateSolverStepUI);
+      } else {
+        updateSolverStepUI();
+      }
+      showToast(`已載入「${name}」步進模式，按「下一步」慢慢看`);
     }
 
     function renderMacroList() {
@@ -4164,9 +4276,20 @@
         runBtn.className = "btn btn-gold";
         runBtn.style.padding = "5px 8px";
         runBtn.style.fontSize = "11px";
-        runBtn.textContent = "▶ 執行";
+        runBtn.textContent = "▶";
+        runBtn.title = "依速度自動執行";
         runBtn.addEventListener("click", () => runMacroSequence(m.seq, m.name));
         acts.appendChild(runBtn);
+
+        const pinBtn = document.createElement("button");
+        pinBtn.type = "button";
+        pinBtn.className = "btn btn-primary";
+        pinBtn.style.padding = "5px 8px";
+        pinBtn.style.fontSize = "11px";
+        pinBtn.textContent = "載入";
+        pinBtn.title = "釘選到主頁方便步進或執行";
+        pinBtn.addEventListener("click", () => loadMacroToMainBar(m.seq, m.name));
+        acts.appendChild(pinBtn);
 
         if (!m.builtin) {
           const delBtn = document.createElement("button");
@@ -4221,12 +4344,12 @@
         if (std) {
           const f = std[1], mod = std[2];
           const baseMap = {
-            U: { axis:"y", layer:max, dir:-1 },
-            D: { axis:"y", layer:0,   dir:1  },
-            R: { axis:"x", layer:max, dir:-1 },
-            L: { axis:"x", layer:0,   dir:1  },
-            F: { axis:"z", layer:max, dir:-1 },
-            B: { axis:"z", layer:0,   dir:1  }
+            U: { axis:"y", layer:max, dir:1  },
+            D: { axis:"y", layer:0,   dir:-1 },
+            R: { axis:"x", layer:max, dir:1  },
+            L: { axis:"x", layer:0,   dir:-1 },
+            F: { axis:"z", layer:max, dir:1  },
+            B: { axis:"z", layer:0,   dir:-1 }
           };
           const base = baseMap[f];
           if (mod === "2") {
@@ -4270,14 +4393,131 @@
       );
     });
 
+    const activeMacroBar = document.getElementById("activeMacroBar");
+    const activeMacroTitle = document.getElementById("activeMacroTitle");
+    const activeMacroSeq = document.getElementById("activeMacroSeq");
+    const activeMacroStepBtn = document.getElementById("activeMacroStepBtn");
+    const activeMacroRunBtn = document.getElementById("activeMacroRunBtn");
+    let loadedMacro = null; // { name, seq, tokens, moves, isFixedWorld, idx, timer }
+
+    function stopLoadedMacroTimer() {
+      if (loadedMacro && loadedMacro.timer) {
+        clearInterval(loadedMacro.timer);
+        loadedMacro.timer = null;
+      }
+      if (activeMacroRunBtn) activeMacroRunBtn.textContent = "▶ 執行";
+    }
+
+    function renderActiveMacroBar() {
+      if (!loadedMacro) {
+        activeMacroBar.classList.add("hidden");
+        return;
+      }
+      activeMacroBar.classList.remove("hidden");
+      const total = loadedMacro.moves.length;
+      const cur = Math.min(loadedMacro.idx, total);
+      activeMacroTitle.textContent = `📌 ${loadedMacro.name}（${cur}/${total}）`;
+      activeMacroSeq.innerHTML = loadedMacro.tokens.map((tok, i) => {
+        if (i < loadedMacro.idx) return `<span class="tok-done">${tok}</span>`;
+        if (i === loadedMacro.idx) return `<span class="tok-cur">${tok}</span>`;
+        return `<span>${tok}</span>`;
+      }).join(" ");
+      activeMacroStepBtn.textContent = loadedMacro.idx >= total ? "👣 從頭再走一步" : "👣 步進（下一步）";
+    }
+
+    function loadMacroToMainBar(seqStr, name) {
+      const res = resolveUnifiedMacroMoves(seqStr);
+      if (!res) { showToast("公式格式有誤（支援 直/橫/前 或 U D R L F B）"); return; }
+      stopLoadedMacroTimer();
+      stopSolver();
+      // 產生與 moves 1對1 對應的顯示 token（把 2 或 180° 展開方便逐格標亮）
+      const expandedTokens = [];
+      for (const raw of seqStr.replace(/[’‘]/g, "'").replace(/[，,]/g, " ").trim().split(/\s+/)) {
+        if (/(\(180°\)|180°|2)$/.test(raw)) {
+          const base = raw.replace(/(\(180°\)|180°|2)$/, "");
+          const label = /[直橫前]/.test(base) ? base + "+" : base;
+          expandedTokens.push(label, label);
+        } else {
+          expandedTokens.push(raw);
+        }
+      }
+      loadedMacro = {
+        name,
+        seq: seqStr,
+        tokens: expandedTokens.length === res.moves.length ? expandedTokens : res.moves.map((_, i) => `#${i + 1}`),
+        moves: res.moves,
+        isFixedWorld: res.isFixedWorld,
+        idx: 0,
+        timer: null
+      };
+      document.getElementById("macrosModal").classList.add("hidden");
+      renderActiveMacroBar();
+      showToast(`已載入「${name}」到主頁，可隨時按「步進」或「執行」`);
+    }
+
+    function doLoadedMacroStep() {
+      if (!loadedMacro || activeAnim) return;
+      if (loadedMacro.idx >= loadedMacro.moves.length) {
+        loadedMacro.idx = 0;
+        renderActiveMacroBar();
+      }
+      // 每次從第 0 步重新開始時重新解析（固定視角或依當下視角皆準確）
+      if (loadedMacro.idx === 0 && !loadedMacro.isFixedWorld) {
+        const refreshed = resolveUnifiedMacroMoves(loadedMacro.seq);
+        if (refreshed) loadedMacro.moves = refreshed.moves;
+      }
+      const mv = loadedMacro.moves[loadedMacro.idx++];
+      renderActiveMacroBar();
+      triggerMove(mv, { recordHistory: true, countAsUser: true });
+    }
+
+    activeMacroStepBtn.addEventListener("click", () => {
+      stopLoadedMacroTimer();
+      doLoadedMacroStep();
+    });
+
+    activeMacroRunBtn.addEventListener("click", () => {
+      if (!loadedMacro) return;
+      if (loadedMacro.timer) {
+        stopLoadedMacroTimer();
+        return;
+      }
+      if (loadedMacro.idx >= loadedMacro.moves.length) {
+        loadedMacro.idx = 0;
+        renderActiveMacroBar();
+      }
+      activeMacroRunBtn.textContent = "⏸ 暫停";
+      loadedMacro.timer = setInterval(() => {
+        if (!loadedMacro || loadedMacro.idx >= loadedMacro.moves.length) {
+          stopLoadedMacroTimer();
+          return;
+        }
+        if (!activeAnim) doLoadedMacroStep();
+      }, getMacroDelayMs());
+    });
+
+    document.getElementById("activeMacroResetBtn").addEventListener("click", () => {
+      if (!loadedMacro) return;
+      stopLoadedMacroTimer();
+      loadedMacro.idx = 0;
+      renderActiveMacroBar();
+    });
+
+    document.getElementById("activeMacroCloseBtn").addEventListener("click", () => {
+      stopLoadedMacroTimer();
+      loadedMacro = null;
+      renderActiveMacroBar();
+    });
+
     document.getElementById("closeMacrosBtn").addEventListener("click", () => {
       document.getElementById("macrosModal").classList.add("hidden");
     });
     document.getElementById("addMacroBtn").addEventListener("click", () => {
       const name = document.getElementById("macroNameInput").value.trim() || "自訂公式";
-      const seq = document.getElementById("macroSeqInput").value.trim().toUpperCase();
-      if (!parseMacroSequence(seq)) {
-        showToast("請輸入有效步驟（例：R U R' U'）");
+      const rawSeq = document.getElementById("macroSeqInput").value.trim();
+      const seq = /[直橫前]/.test(rawSeq) ? rawSeq : rawSeq.toUpperCase();
+      if (!resolveUnifiedMacroMoves(seq)) {
+        showToast("請輸入有效步驟（例：直3+ 橫4- 或 R U R' U'）");
         return;
       }
       customMacros.push({ id: "c_" + Date.now(), name, seq, builtin: false });
