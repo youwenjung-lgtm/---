@@ -291,6 +291,78 @@
     .zoom-reset-view.hidden {
       display: none !important;
     }
+    .zoom-top-left-bar {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      left: max(16px, env(safe-area-inset-left));
+      z-index: 95;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .zoom-top-left-bar.hidden {
+      display: none !important;
+    }
+    .zoom-top-left-bar .zoom-reset-view {
+      position: static;
+      width: 38px;
+      height: 38px;
+      font-size: 18px;
+    }
+    .zoom-mini-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(148, 163, 184, 0.4);
+      background: rgba(15, 23, 42, 0.72);
+      color: #e2e8f0;
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .zoom-mini-btn:active {
+      transform: scale(0.92);
+    }
+    .zoom-mini-btn.active {
+      border-color: #38bdf8;
+      background: rgba(14, 165, 233, 0.28);
+      color: #f8fafc;
+    }
+    .zoom-mini-btn.rec-idle {
+      color: #f87171;
+      font-size: 16px;
+    }
+    .zoom-mini-btn.recording {
+      border-color: #ef4444;
+      background: rgba(220, 38, 38, 0.85);
+      color: #ffffff;
+      font-size: 13px;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.75);
+    }
+    .zoom-mini-count {
+      position: absolute;
+      right: -3px;
+      bottom: -3px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 3px;
+      border-radius: 999px;
+      background: #0f172a;
+      border: 1px solid #f87171;
+      color: #fecaca;
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 13px;
+      text-align: center;
+      pointer-events: none;
+    }
     .zoom-macro-badge {
       position: absolute;
       right: 3px;
@@ -1528,7 +1600,39 @@
     </div>
   </div>
 
-  <button type="button" id="zoomResetViewBtn" class="zoom-reset-view hidden" aria-label="回預設視角" title="回預設視角">🧭</button>
+  <!-- 共用內建確認彈窗（取代會被 iOS PWA 擋掉的 window.confirm） -->
+  <div id="appConfirmModal" class="modal-backdrop hidden" style="z-index:130;">
+    <div class="modal-card" style="max-width:340px;">
+      <h3 id="appConfirmTitle" style="margin:0; font-size:16px;">確認操作</h3>
+      <div id="appConfirmMsg" style="font-size:13px; color:#cbd5e1; line-height:1.5;"></div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="appConfirmCancelBtn" class="btn" style="flex:1;">取消</button>
+        <button type="button" id="appConfirmOkBtn" class="btn btn-primary" style="flex:1;">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 放大模式錄製完成儲存彈窗（取代會被 iOS PWA 擋掉的 prompt） -->
+  <div id="zoomSaveMacroModal" class="modal-backdrop hidden" style="z-index:120;">
+    <div class="modal-card" style="max-width:340px;">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <h3 style="margin:0; font-size:16px;">💾 儲存錄製的公式</h3>
+        <button type="button" id="zoomSaveCancelX" class="btn" style="padding:4px 9px;">✕</button>
+      </div>
+      <div id="zoomSaveMacroInfo" style="font-size:12px; color:#94a3b8;"></div>
+      <input type="text" id="zoomSaveMacroNameInput" class="input-box" maxlength="24" placeholder="輸入公式名稱（前兩字當按鈕）" />
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="zoomSaveCancelBtn" class="btn" style="flex:1;">取消</button>
+        <button type="button" id="zoomSaveConfirmBtn" class="btn btn-primary" style="flex:1;">加入公式本</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="zoomTopLeftBar" class="zoom-top-left-bar hidden">
+    <button type="button" id="zoomResetViewBtn" class="zoom-reset-view" aria-label="回預設視角" title="回預設視角">🧭</button>
+    <button type="button" id="zoomCoordsBtn" class="zoom-mini-btn" aria-label="切換座標編號" title="切換座標編號">#</button>
+    <button type="button" id="zoomRecBtn" class="zoom-mini-btn rec-idle" aria-label="錄製公式" title="錄製公式">●</button>
+  </div>
   <button type="button" id="zoomExitXBtn" class="zoom-exit-x hidden" aria-label="退出放大">✕</button>
   <div id="zoomMacroDock" class="zoom-macro-dock hidden" aria-label="放大模式公式列">
     <div id="zoomMacroStatus" class="zoom-macro-status">點一下：步進・長按放開：完整跑一次</div>
@@ -2222,6 +2326,18 @@
         btn.classList.remove("recording");
         btn.textContent = "🔴 錄製公式";
       }
+      const zRec = document.getElementById("zoomRecBtn");
+      if (zRec) {
+        if (isRecordingMacro) {
+          zRec.classList.remove("rec-idle");
+          zRec.classList.add("recording");
+          zRec.innerHTML = `■<span class="zoom-mini-count">${recordedMacroMoves.length}</span>`;
+        } else {
+          zRec.classList.remove("recording");
+          zRec.classList.add("rec-idle");
+          zRec.textContent = "●";
+        }
+      }
     }
 
     function pushToHistory(move) {
@@ -2606,23 +2722,154 @@
           cubeCtx.textBaseline = "middle";
           cubeCtx.fillStyle = "#94a3b8";
           cubeCtx.fillText("?", mx, my);
-        } else if (prefs.showCoords) {
-          const mx = (q.dTL[0] + q.dTR[0] + q.dBR[0] + q.dBL[0]) / 4;
-          const my = (q.dTL[1] + q.dTR[1] + q.dBR[1] + q.dBL[1]) / 4;
-          const fSize = Math.max(7, Math.round((w / cubeSize) * 0.2));
-          const num = q.st.r * cubeSize + q.st.c + 1;
-          cubeCtx.font = `bold ${fSize}px -apple-system, sans-serif`;
-          cubeCtx.textAlign = "center";
-          cubeCtx.textBaseline = "middle";
-          if (prefs.colorMode === "photo") {
-            cubeCtx.fillStyle = "rgba(15,23,42,0.8)";
-            cubeCtx.fillText(String(num), mx + 0.8, my + 0.8);
-            cubeCtx.fillStyle = "#ffffff";
-          } else {
-            cubeCtx.fillStyle = "#0f172a";
-          }
-          cubeCtx.fillText(String(num), mx, my);
         }
+      }
+      if (prefs.showCoords && !blindCovered && typeof viewerToWorldAxis === "function") {
+        const wR = viewerToWorldAxis(1, 0, 0);
+        const wU = viewerToWorldAxis(0, 1, 0);
+        const wF = viewerToWorldAxis(0, 0, 1);
+        const toVec = (a) => {
+          const v = [0, 0, 0];
+          v[a.axis === "x" ? 0 : (a.axis === "y" ? 1 : 2)] = a.sign;
+          return v;
+        };
+        const rV = toVec(wR), uV = toVec(wU), fV = toVec(wF);
+        const halfCube = (cubeSize * unit) / 2;
+        const pad = Math.max(0.28, unit * 0.42);
+        const fontSize = Math.max(9, Math.round(w * (cubeSize >= 6 ? 0.025 : 0.032)));
+        cubeCtx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+        cubeCtx.textAlign = "center";
+        cubeCtx.textBaseline = "middle";
+
+        const drawPill = (wx, wy, wz, label, strokeColor, textColor) => {
+          const vx = viewMat[0] * wx + viewMat[1] * wy + viewMat[2] * wz;
+          const vy = viewMat[3] * wx + viewMat[4] * wy + viewMat[5] * wz;
+          const vz = viewMat[6] * wx + viewMat[7] * wy + viewMat[8] * wz;
+          const k = scale / (camDist - vz);
+          const sx = w / 2 + vx * k;
+          const sy = h / 2 - vy * k;
+          const tw = cubeCtx.measureText(label).width;
+          const pw = tw + 8;
+          const ph = fontSize + 5;
+          const rx = sx - pw / 2;
+          const ry = sy - ph / 2;
+          const rad = 5;
+          cubeCtx.beginPath();
+          cubeCtx.roundRect(rx, ry, pw, ph, rad);
+          cubeCtx.fillStyle = "rgba(15, 23, 42, 0.88)";
+          cubeCtx.fill();
+          cubeCtx.lineWidth = 1.2;
+          cubeCtx.strokeStyle = strokeColor;
+          cubeCtx.stroke();
+          cubeCtx.fillStyle = textColor;
+          cubeCtx.fillText(label, sx, sy + 0.5);
+        };
+
+        for (let i = 0; i < cubeSize; i++) {
+          const coord = (i - offset) * unit;
+          // 直1..N（沿著目前右向，排在頂面前緣外側）
+          drawPill(
+            rV[0] * coord + uV[0] * (halfCube + pad) + fV[0] * (halfCube * 0.92),
+            rV[1] * coord + uV[1] * (halfCube + pad) + fV[1] * (halfCube * 0.92),
+            rV[2] * coord + uV[2] * (halfCube + pad) + fV[2] * (halfCube * 0.92),
+            `直${i + 1}`, "#38bdf8", "#e0f2fe"
+          );
+          // 橫1..N（沿著目前上向，排在左面前緣外側）
+          drawPill(
+            uV[0] * coord - rV[0] * (halfCube + pad) + fV[0] * (halfCube * 0.92),
+            uV[1] * coord - rV[1] * (halfCube + pad) + fV[1] * (halfCube * 0.92),
+            uV[2] * coord - rV[2] * (halfCube + pad) + fV[2] * (halfCube * 0.92),
+            `橫${i + 1}`, "#facc15", "#fef9c3"
+          );
+          // 前1..N（沿著目前前向，排在右面下緣外側）
+          drawPill(
+            fV[0] * coord + rV[0] * (halfCube + pad) - uV[0] * (halfCube * 0.92),
+            fV[1] * coord + rV[1] * (halfCube + pad) - uV[1] * (halfCube * 0.92),
+            fV[2] * coord + rV[2] * (halfCube + pad) - uV[2] * (halfCube * 0.92),
+            `前${i + 1}`, "#4ade80", "#dcfce7"
+          );
+        }
+        // 跟隨魔方 3D 旋轉的直覺「+」方向箭頭（藍色=直+，黃色=橫+，綠色=前+）
+        const projPt3 = (wx, wy, wz) => {
+          const vx = viewMat[0] * wx + viewMat[1] * wy + viewMat[2] * wz;
+          const vy = viewMat[3] * wx + viewMat[4] * wy + viewMat[5] * wz;
+          const vz = viewMat[6] * wx + viewMat[7] * wy + viewMat[8] * wz;
+          const k = scale / (camDist - vz);
+          return [w / 2 + vx * k, h / 2 - vy * k];
+        };
+        const drawArrow3D = (sPt, ePt, color) => {
+          const [x1, y1] = projPt3(sPt[0], sPt[1], sPt[2]);
+          const [x2, y2] = projPt3(ePt[0], ePt[1], ePt[2]);
+          const ang = Math.atan2(y2 - y1, x2 - x1);
+          const head = Math.max(7, w * 0.022);
+          cubeCtx.save();
+          cubeCtx.lineCap = "round";
+          cubeCtx.lineJoin = "round";
+          // 深色外框讓箭頭在任何底色都清楚
+          cubeCtx.beginPath();
+          cubeCtx.moveTo(x1, y1);
+          cubeCtx.lineTo(x2, y2);
+          cubeCtx.lineWidth = 4.5;
+          cubeCtx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+          cubeCtx.stroke();
+          // 亮色箭身
+          cubeCtx.beginPath();
+          cubeCtx.moveTo(x1, y1);
+          cubeCtx.lineTo(x2, y2);
+          cubeCtx.lineWidth = 2.6;
+          cubeCtx.strokeStyle = color;
+          cubeCtx.stroke();
+          // 箭頭三角形
+          cubeCtx.beginPath();
+          cubeCtx.moveTo(x2, y2);
+          cubeCtx.lineTo(x2 - head * Math.cos(ang - 0.55), y2 - head * Math.sin(ang - 0.55));
+          cubeCtx.lineTo(x2 - head * Math.cos(ang + 0.55), y2 - head * Math.sin(ang + 0.55));
+          cubeCtx.closePath();
+          cubeCtx.fillStyle = color;
+          cubeCtx.fill();
+          // 在箭頭前端旁標一個極簡「+」
+          const px = x2 + Math.cos(ang) * (head * 0.9);
+          const py = y2 + Math.sin(ang) * (head * 0.9);
+          cubeCtx.font = `800 ${Math.max(11, Math.round(w * 0.036))}px -apple-system, sans-serif`;
+          cubeCtx.fillStyle = "rgba(15, 23, 42, 0.9)";
+          cubeCtx.fillText("+", px + 0.8, py + 0.8);
+          cubeCtx.fillStyle = color;
+          cubeCtx.fillText("+", px, py);
+          cubeCtx.restore();
+        };
+        const aLen = Math.max(0.55, unit * 0.9);
+        const outerOff = halfCube + pad + unit * 0.72;
+        const tipClear = halfCube + pad + unit * 0.62;
+        // 直+ 藍色箭頭：放在魔方頂面正上方留白處，垂直往上指，完全不壓到「直」標籤或畫作
+        drawArrow3D(
+          [uV[0] * tipClear + fV[0] * (halfCube * 0.15),
+           uV[1] * tipClear + fV[1] * (halfCube * 0.15),
+           uV[2] * tipClear + fV[2] * (halfCube * 0.15)],
+          [uV[0] * (tipClear + aLen) + fV[0] * (halfCube * 0.15),
+           uV[1] * (tipClear + aLen) + fV[1] * (halfCube * 0.15),
+           uV[2] * (tipClear + aLen) + fV[2] * (halfCube * 0.15)],
+          "#38bdf8"
+        );
+        // 橫+ 黃色箭頭：放在左面標籤「橫」更外側的留白處，筆直往左指，完全不壓到「橫2」
+        drawArrow3D(
+          [-rV[0] * (halfCube + pad + unit * 0.52) + fV[0] * (halfCube * 0.62),
+           -rV[1] * (halfCube + pad + unit * 0.52) + fV[1] * (halfCube * 0.62),
+           -rV[2] * (halfCube + pad + unit * 0.52) + fV[2] * (halfCube * 0.62)],
+          [-rV[0] * (halfCube + pad + unit * 0.52 + aLen) + fV[0] * (halfCube * 0.62),
+           -rV[1] * (halfCube + pad + unit * 0.52 + aLen) + fV[1] * (halfCube * 0.62),
+           -rV[2] * (halfCube + pad + unit * 0.52 + aLen) + fV[2] * (halfCube * 0.62)],
+          "#facc15"
+        );
+        // 前+ 綠色箭頭：放在右面標籤「前」更外側的留白處，順時針往下指，完全不壓到「前3」
+        drawArrow3D(
+          [rV[0] * (outerOff + unit * 0.15) + fV[0] * (halfCube * 0.35) + uV[0] * (aLen * 0.5),
+           rV[1] * (outerOff + unit * 0.15) + fV[1] * (halfCube * 0.35) + uV[1] * (aLen * 0.5),
+           rV[2] * (outerOff + unit * 0.15) + fV[2] * (halfCube * 0.35) + uV[2] * (aLen * 0.5)],
+          [rV[0] * (outerOff + unit * 0.15) + fV[0] * (halfCube * 0.35) - uV[0] * (aLen * 0.5),
+           rV[1] * (outerOff + unit * 0.15) + fV[1] * (halfCube * 0.35) - uV[1] * (aLen * 0.5),
+           rV[2] * (outerOff + unit * 0.15) + fV[2] * (halfCube * 0.35) - uV[2] * (aLen * 0.5)],
+          "#4ade80"
+        );
       }
       if (!activeAnim) drawLiveNet();
     }
@@ -3573,9 +3820,17 @@
     scrambleModal.addEventListener("click", (e) => {
       const opt = e.target.closest(".scramble-opt");
       if (!opt) return;
+      const runScramble = () => {
       scrambleModal.classList.add("hidden");
       scrambleCube(Number(opt.dataset.steps) || 10);
       showToast(`已打亂 ${opt.dataset.steps} 步，開始挑戰吧！`);
+          };
+      if (!isCubeSolved() && moveHistory.length > 0) {
+        scrambleModal.classList.add("hidden");
+        showAppConfirm(`目前有 ${moveHistory.length} 步進度，確定要重新打亂嗎？`, runScramble, "重新打亂", "防誤按確認");
+        return;
+      }
+      runScramble();
     });
 
     document.getElementById("undoBtn").addEventListener("click", () => {
@@ -3612,6 +3867,124 @@
         animateViewSnap([...BASE_TILT]);
       });
     }
+    const zoomTopLeftBar = document.getElementById("zoomTopLeftBar");
+    const zoomCoordsBtn = document.getElementById("zoomCoordsBtn");
+    function syncZoomCoordsBtn() {
+      if (!zoomCoordsBtn) return;
+      const on = typeof showCoords !== "undefined" ? !!showCoords : !!(prefs && prefs.showCoords);
+      zoomCoordsBtn.classList.toggle("active", on);
+    }
+    if (zoomCoordsBtn) {
+      zoomCoordsBtn.addEventListener("click", () => {
+        const mainCoords = document.getElementById("coordsToggleBtn");
+        if (mainCoords) mainCoords.click();
+        syncZoomCoordsBtn();
+      });
+    }
+    let pendingZoomRecordedMacro = null;
+    function closeZoomSaveModal(cancelled) {
+      const modalEl = document.getElementById("zoomSaveMacroModal");
+      const titleEl = modalEl ? modalEl.querySelector("h3") : null;
+      const okBtn = document.getElementById("zoomSaveConfirmBtn");
+      const wasRename = !!(pendingZoomRecordedMacro && pendingZoomRecordedMacro.renameId);
+      if (modalEl) modalEl.classList.add("hidden");
+      if (titleEl) titleEl.textContent = "💾 儲存錄製的公式";
+      if (okBtn) okBtn.textContent = "加入公式本";
+      pendingZoomRecordedMacro = null;
+      if (cancelled && !wasRename && zoomMacroStatus) zoomMacroStatus.textContent = "已取消儲存錄製公式";
+    }
+    function confirmZoomSaveModal() {
+      if (!pendingZoomRecordedMacro) { closeZoomSaveModal(true); return; }
+      const modalEl = document.getElementById("zoomSaveMacroModal");
+      const titleEl = modalEl ? modalEl.querySelector("h3") : null;
+      const okBtn = document.getElementById("zoomSaveConfirmBtn");
+      const nameEl = document.getElementById("zoomSaveMacroNameInput");
+      if (pendingZoomRecordedMacro.renameId) {
+        const trimmed = nameEl ? nameEl.value.trim().slice(0, 24) : "";
+        if (!trimmed) { showToast("名稱不能是空白的喔"); return; }
+        const target = customMacros.find((x) => x.id === pendingZoomRecordedMacro.renameId);
+        if (target) {
+          target.name = trimmed;
+          saveCustomMacros();
+          renderMacroList();
+          if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
+          showToast(`已改名為「${trimmed}」`);
+        }
+        if (titleEl) titleEl.textContent = "💾 儲存錄製的公式";
+        if (okBtn) okBtn.textContent = "加入公式本";
+        closeZoomSaveModal(false);
+        return;
+      }
+      const finalName = (nameEl && nameEl.value.trim()) ? nameEl.value.trim().slice(0, 24) : pendingZoomRecordedMacro.defaultName;
+      const { seq, count } = pendingZoomRecordedMacro;
+      const newMacro = { id: "c_" + Date.now(), name: finalName, seq, builtin: false };
+      customMacros.push(newMacro);
+      macroOrder = [getMacroKey(newMacro), ...macroOrder.filter((k) => k !== getMacroKey(newMacro))];
+      saveCustomMacros();
+      saveMacroOrder();
+      if (typeof renderMacroList === "function") renderMacroList();
+      if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
+      if (zoomMacroStatus) zoomMacroStatus.textContent = `已加入公式「${finalName}」（${count} 步）`;
+      showToast(`已新增「${finalName}」到公式本！`);
+      closeZoomSaveModal(false);
+    }
+    const zSaveConfirm = document.getElementById("zoomSaveConfirmBtn");
+    const zSaveCancel = document.getElementById("zoomSaveCancelBtn");
+    const zSaveCancelX = document.getElementById("zoomSaveCancelX");
+    const zSaveInput = document.getElementById("zoomSaveMacroNameInput");
+    if (zSaveConfirm) zSaveConfirm.addEventListener("click", confirmZoomSaveModal);
+    if (zSaveCancel) zSaveCancel.addEventListener("click", () => closeZoomSaveModal(true));
+    if (zSaveCancelX) zSaveCancelX.addEventListener("click", () => closeZoomSaveModal(true));
+    if (zSaveInput) {
+      zSaveInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); confirmZoomSaveModal(); }
+      });
+    }
+
+    const zoomRecBtn = document.getElementById("zoomRecBtn");
+    if (zoomRecBtn) {
+      zoomRecBtn.addEventListener("click", () => {
+        if (!isRecordingMacro) {
+          isRecordingMacro = true;
+          recordedMacroMoves = [];
+          updateRecordMacroBtn();
+          if (zoomMacroStatus) zoomMacroStatus.textContent = "● 錄製中… 轉完再點一次左上 ■ 儲存";
+          return;
+        }
+        isRecordingMacro = false;
+        const rawMoves = recordedMacroMoves.slice();
+        recordedMacroMoves = [];
+        updateRecordMacroBtn();
+        if (rawMoves.length === 0) {
+          if (zoomMacroStatus) zoomMacroStatus.textContent = "沒有錄到任何轉動";
+          return;
+        }
+        const opt = optimizeMoves(rawMoves);
+        if (!opt.compact.length) {
+          if (zoomMacroStatus) zoomMacroStatus.textContent = "步數互相抵消，未新增公式";
+          return;
+        }
+        const seqStr = formatLayerMovesUnified(opt.compact);
+        const defaultName = `錄製公式${customMacros.length + 1}`;
+        pendingZoomRecordedMacro = { seq: seqStr, count: opt.compactCount, saved: opt.savedCount, defaultName };
+        const infoEl = document.getElementById("zoomSaveMacroInfo");
+        const nameEl = document.getElementById("zoomSaveMacroNameInput");
+        const modalEl = document.getElementById("zoomSaveMacroModal");
+        if (infoEl) {
+          infoEl.textContent = opt.savedCount > 0
+            ? `已錄製並精簡 ${opt.savedCount} 步，共 ${opt.compactCount} 步`
+            : `已錄製 ${opt.compactCount} 步`;
+        }
+        if (nameEl) {
+          nameEl.value = "";
+          nameEl.placeholder = `預設：${defaultName}（前兩字當按鈕）`;
+        }
+        if (modalEl) {
+          modalEl.classList.remove("hidden");
+          setTimeout(() => { if (nameEl) nameEl.focus(); }, 60);
+        }
+      });
+    }
     const zoomEcoToggleBtn = document.getElementById("zoomEcoToggleBtn");
     function updateZoomEcoBtnUI() {
       if (!zoomEcoToggleBtn) return;
@@ -3638,7 +4011,8 @@
     function setZoomMode(zoomed) {
       stageCard.classList.toggle("zoom-mode", zoomed);
       zoomExitXBtn.classList.toggle("hidden", !zoomed);
-      if (zoomResetViewBtn) zoomResetViewBtn.classList.toggle("hidden", !zoomed);
+      if (zoomTopLeftBar) zoomTopLeftBar.classList.toggle("hidden", !zoomed);
+      if (zoomed) { syncZoomCoordsBtn(); updateRecordMacroBtn(); }
       const dock = document.getElementById("zoomMacroDock");
       if (dock) dock.classList.toggle("hidden", !zoomed);
       zoomToggleBtn.textContent = zoomed ? "✕ 退出放大" : "🔍 放大解題";
@@ -3667,6 +4041,7 @@
 
     document.getElementById("resetSolvedBtn").addEventListener("click", () => {
       if (activeAnim) return;
+      const doResetSolved = () => {
       stopSolver();
       createSolvedCube(cubeSize);
       lastScrambleMoves = [];
@@ -3678,6 +4053,12 @@
       drawCube();
       saveState();
       showToast("已恢復成完整六面圖案");
+      };
+      if (!isCubeSolved() && moveHistory.length > 0) {
+        showAppConfirm(`目前有 ${moveHistory.length} 步進度，確定要恢復完整圖嗎？`, doResetSolved, "恢復完整圖", "防誤按確認");
+        return;
+      }
+      doResetSolved();
     });
 
     sizeSelect.addEventListener("change", () => {
@@ -5035,20 +5416,20 @@
           editNameBtn.textContent = "✎";
           editNameBtn.title = "修改公式名稱";
           editNameBtn.addEventListener("click", () => {
-            const nextName = prompt("輸入新的公式名稱（前兩個字會當放大模式按鈕）：", m.name);
-            if (nextName === null) return;
-            const trimmed = nextName.trim();
-            if (!trimmed) {
-              showToast("名稱不能是空白的喔");
-              return;
-            }
-            const target = customMacros.find((x) => x.id === m.id);
-            if (!target) return;
-            target.name = trimmed;
-            saveCustomMacros();
-            renderMacroList();
-            if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
-            showToast(`已改名為「${trimmed}」`);
+            const modalEl = document.getElementById("zoomSaveMacroModal");
+            const infoEl = document.getElementById("zoomSaveMacroInfo");
+            const nameEl = document.getElementById("zoomSaveMacroNameInput");
+            const titleEl = modalEl ? modalEl.querySelector("h3") : null;
+            const okBtn = document.getElementById("zoomSaveConfirmBtn");
+            if (!modalEl || !nameEl) return;
+            pendingZoomRecordedMacro = { renameId: m.id, defaultName: m.name };
+            if (titleEl) titleEl.textContent = "✎ 修改公式名稱";
+            if (infoEl) infoEl.textContent = "前兩個字會當作放大模式按鈕顯示";
+            if (okBtn) okBtn.textContent = "儲存名稱";
+            nameEl.value = m.name;
+            nameEl.placeholder = "輸入新的公式名稱";
+            modalEl.classList.remove("hidden");
+            setTimeout(() => { nameEl.focus(); nameEl.select(); }, 60);
           });
           acts.appendChild(editNameBtn);
 
@@ -5355,6 +5736,8 @@
     let zoomMacroTimer = null;
     let zoomMacroRunningKey = null;
     let zoomMacroActiveKey = null;
+    let zoomMacroRepeatKey = null;
+    let zoomMacroRepeatCount = 0;
     const zoomMacroUndoStack = [];
 
     function pushZoomMacroSnapshot() {
@@ -5484,7 +5867,23 @@
         : `${prefix}：${st.name}（${st.idx}/${total}）`;
     }
 
+    function markZoomMacroCompleted(key, name, total) {
+      if (zoomMacroRepeatKey === key) zoomMacroRepeatCount += 1;
+      else {
+        zoomMacroRepeatKey = key;
+        zoomMacroRepeatCount = 1;
+      }
+      if (zoomMacroStatus) {
+        const repTxt = zoomMacroRepeatCount > 1 ? `・第 ${zoomMacroRepeatCount} 次` : "";
+        zoomMacroStatus.textContent = `已完成：${name}（${total}/${total}）${repTxt}`;
+      }
+    }
+
     function resetOtherZoomMacroStates(activeKey) {
+      if (zoomMacroRepeatKey && zoomMacroRepeatKey !== activeKey) {
+        zoomMacroRepeatKey = null;
+        zoomMacroRepeatCount = 0;
+      }
       zoomMacroActiveKey = activeKey;
       for (const [k, other] of zoomMacroStates.entries()) {
         if (k !== activeKey) {
@@ -5514,7 +5913,7 @@
       const mv = st.moves[st.idx++];
       if (st.idx >= st.moves.length) {
         st.done = true;
-        if (zoomMacroStatus) zoomMacroStatus.textContent = `已完成：${m.name}（${st.idx}/${st.moves.length}）`;
+        markZoomMacroCompleted(st.key, m.name, st.moves.length);
       } else {
         if (zoomMacroStatus) zoomMacroStatus.textContent = formatZoomProgressWithNext(st, "進行中");
       }
@@ -5555,7 +5954,7 @@
         if (st.idx >= st.moves.length) {
           stopZoomMacroRun();
           st.done = true;
-          if (zoomMacroStatus) zoomMacroStatus.textContent = `已完成：${m.name}（${st.moves.length}/${st.moves.length}）`;
+          markZoomMacroCompleted(st.key, m.name, st.moves.length);
           updateZoomMacroDockClasses();
           return;
         }
@@ -5575,7 +5974,7 @@
             if (zoomMacroRunningKey === st.key) {
               stopZoomMacroRun();
               st.done = true;
-              if (zoomMacroStatus) zoomMacroStatus.textContent = `已完成：${m.name}（${st.moves.length}/${st.moves.length}）`;
+              markZoomMacroCompleted(st.key, m.name, st.moves.length);
               updateZoomMacroDockClasses();
             }
           }, Math.max(180, Math.min(360, getMacroDelayMs())));
@@ -5856,12 +6255,13 @@
         btn.style.opacity = bytes === 0 ? "0.35" : "1";
         btn.addEventListener("click", () => {
           if (bytes === 0) return;
-          if (!confirm(cat.confirmMsg)) return;
-          try {
-            for (const k of cat.keys) localStorage.removeItem(k);
-          } catch (e) {}
-          if (cat.onAfterClear) cat.onAfterClear();
-          renderStorageModal();
+          showAppConfirm(cat.confirmMsg, () => {
+            try {
+              for (const k of cat.keys) localStorage.removeItem(k);
+            } catch (e) {}
+            if (cat.onAfterClear) cat.onAfterClear();
+            renderStorageModal();
+          }, "清除", "確認清除");
         });
 
         row.appendChild(meta);
@@ -5873,6 +6273,36 @@
       const pct = Math.min(100, (grandBytes / maxBytes) * 100);
       totalEl.textContent = `${formatKB(grandBytes)} / 約 5 MB（${pct < 0.1 && grandBytes > 0 ? "<0.1" : pct.toFixed(1)}%）`;
       fillEl.style.width = `${grandBytes > 0 ? Math.max(1.5, pct) : 0}%`;
+    }
+
+    // === 共用內建確認彈窗（iOS PWA 安全不依賴 window.confirm） ===
+    let pendingAppConfirmFn = null;
+    function closeAppConfirmModal() {
+      const m = document.getElementById("appConfirmModal");
+      if (m) m.classList.add("hidden");
+      pendingAppConfirmFn = null;
+    }
+    function showAppConfirm(message, onOk, okLabel = "確定", title = "確認操作") {
+      const m = document.getElementById("appConfirmModal");
+      const titleEl = document.getElementById("appConfirmTitle");
+      const msgEl = document.getElementById("appConfirmMsg");
+      const okBtn = document.getElementById("appConfirmOkBtn");
+      if (!m || !msgEl || !okBtn) { onOk(); return; }
+      if (titleEl) titleEl.textContent = title;
+      msgEl.textContent = message;
+      okBtn.textContent = okLabel;
+      pendingAppConfirmFn = onOk;
+      m.classList.remove("hidden");
+    }
+    const appConfirmOkBtn = document.getElementById("appConfirmOkBtn");
+    const appConfirmCancelBtn = document.getElementById("appConfirmCancelBtn");
+    if (appConfirmCancelBtn) appConfirmCancelBtn.addEventListener("click", closeAppConfirmModal);
+    if (appConfirmOkBtn) {
+      appConfirmOkBtn.addEventListener("click", () => {
+        const fn = pendingAppConfirmFn;
+        closeAppConfirmModal();
+        if (typeof fn === "function") fn();
+      });
     }
 
     // 全域彈窗捲動鎖：確保所有彈窗開啟時底層主頁都不會被滑動帶跑
