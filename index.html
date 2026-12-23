@@ -2934,70 +2934,72 @@
       return null;
     }
 
-    // 依一指滑動方向，選出在螢幕上最吻合的切線轉層動作（任意 3D 角度都 100% 精準）
+    // 依一指滑動方向，直接用貼紙所在面的兩條直線切線方向投影判斷轉動軸與正負號（絕不會因後排貼紙而反向或跳層）
     function resolveOneFingerTurn(hitQuad, dx, dy) {
-      const w = cubeCanvas.width;
-      const h = cubeCanvas.height;
-      const unit = 3 / cubeSize;
-      const offset = (cubeSize - 1) / 2;
-      const scale = 285 * (w / 280) * cubeZoom;
-      const camDist = 6.2;
+      const [nx, ny, nz] = hitQuad.st.n;
+      const nVec = [nx, ny, nz];
+      const axes = ["x", "y", "z"];
+      const nIdx = Math.abs(nx) === 1 ? 0 : (Math.abs(ny) === 1 ? 1 : 2);
 
-      function projWorld(x, y, z) {
-        const vx = viewMat[0] * x + viewMat[1] * y + viewMat[2] * z;
-        const vy = viewMat[3] * x + viewMat[4] * y + viewMat[5] * z;
-        const vz = viewMat[6] * x + viewMat[7] * y + viewMat[8] * z;
-        const k = scale / (camDist - vz);
-        return [w / 2 + vx * k, h / 2 - vy * k];
+      // 把世界方向向量投影到螢幕 2D 座標（y 軸螢幕朝下所以取負）
+      function projDir(v) {
+        const vx = viewMat[0] * v[0] + viewMat[1] * v[1] + viewMat[2] * v[2];
+        const vy = viewMat[3] * v[0] + viewMat[4] * v[1] + viewMat[5] * v[2];
+        return [vx, -vy];
       }
 
-      const cx = (hitQuad.cb.ix - offset) * unit;
-      const cy = (hitQuad.cb.iy - offset) * unit;
-      const cz = (hitQuad.cb.iz - offset) * unit;
-      const [nx, ny, nz] = hitQuad.st.n;
-      const p0 = projWorld(cx + nx * unit * 0.48, cy + ny * unit * 0.48, cz + nz * unit * 0.48);
+      // 算出繞 axis 轉 +eps 角度後，法向量 n 會往哪個方向移動（完全對應 rotatePoint3D）
+      function rotVecEps(v, axis, a) {
+        const [x, y, z] = v;
+        const c = Math.cos(a), s = Math.sin(a);
+        if (axis === "y") return [x * c - z * s, y, x * s + z * c];
+        if (axis === "x") return [x, y * c + z * s, -y * s + z * c];
+        return [x * c + y * s, -x * s + y * c, z];
+      }
 
       const dragLen = Math.hypot(dx, dy) || 1;
       const ndx = dx / dragLen, ndy = dy / dragLen;
 
-      // 從兩個平行於貼紙表面的軸向候選中，挑螢幕位移最吻合手指方向的 (axis, dir)
       let bestMove = null;
       let bestScore = -999;
-      const axes = ["x", "y", "z"];
-      const nAbs = [Math.abs(nx), Math.abs(ny), Math.abs(nz)];
+      let secondScore = -999;
 
-      for (let ai = 0; ai < 3; ai++) {
-        // 跳過垂直於貼紙表面的軸（那是原地自轉，不是推動該層）
-        if (nAbs[ai] === 1) continue;
-        const axis = axes[ai];
+      for (let ti = 0; ti < 3; ti++) {
+        if (ti === nIdx) continue;
+        // 手指沿該面 +t 切線滑動時，要轉的是既不是法向量也不是切線的第三軸
+        const rotAxisIdx = 3 - nIdx - ti;
+        const axis = axes[rotAxisIdx];
         const layer = hitQuad.cb["i" + axis];
-        for (const dir of [1, -1]) {
-          // 計算如果把該點繞 (axis, dir) 微轉一小角度，螢幕會往哪個方向動
-          const a = dir * 0.08;
-          const c = Math.cos(a), sn = Math.sin(a);
-          let rx = cx + nx * unit * 0.48;
-          let ry = cy + ny * unit * 0.48;
-          let rz = cz + nz * unit * 0.48;
-          if (axis === "y") {
-            const tx = rx * c - rz * sn, tz = rx * sn + rz * c;
-            rx = tx; rz = tz;
-          } else if (axis === "x") {
-            const ty = ry * c + rz * sn, tz = -ry * sn + rz * c;
-            ry = ty; rz = tz;
-          } else {
-            const tx = rx * c + ry * sn, ty = -rx * sn + ry * c;
-            rx = tx; ry = ty;
-          }
-          const p1 = projWorld(rx, ry, rz);
-          const vx = p1[0] - p0[0], vy = p1[1] - p0[1];
-          const vlen = Math.hypot(vx, vy) || 1;
-          const score = (vx / vlen) * ndx + (vy / vlen) * ndy;
-          if (score > bestScore) {
-            bestScore = score;
-            bestMove = { axis, layer, dir };
-          }
+        const tVec = [0, 0, 0];
+        tVec[ti] = 1;
+
+        // 找出讓法向量往 +t 方向移動的正負號 dirPos
+        const moved = rotVecEps(nVec, axis, 0.02);
+        const dotPos = (moved[0] - nVec[0]) * tVec[0] + (moved[1] - nVec[1]) * tVec[1] + (moved[2] - nVec[2]) * tVec[2];
+        const dirForPlusT = dotPos > 0 ? 1 : -1;
+
+        // 螢幕上 +t 方向的單位向量
+        const [tx, ty] = projDir(tVec);
+        const tLen = Math.hypot(tx, ty) || 1;
+        const tux = tx / tLen, tuy = ty / tLen;
+
+        // 對應繞 axis 轉 +1 角度時的螢幕滑動單位向量（保證 angle 與手指方向永遠同號！）
+        const posUx = tux * dirForPlusT;
+        const posUy = tuy * dirForPlusT;
+
+        const score = Math.abs(tux * ndx + tuy * ndy);
+        const dir = (posUx * ndx + posUy * ndy) >= 0 ? 1 : -1;
+
+        if (score > bestScore) {
+          secondScore = bestScore;
+          bestScore = score;
+          bestMove = { axis, layer, dir, score, ux: posUx, uy: posUy };
+        } else if (score > secondScore) {
+          secondScore = score;
         }
       }
+      if (!bestMove) return null;
+      bestMove.margin = bestScore - secondScore;
       return bestMove;
     }
 
@@ -3005,6 +3007,79 @@
     let dragOrbit = false;
     let wasTwoFinger = false;
     let hitSticker = null;
+    let interactiveDrag = null;
+
+    function finishInteractiveDrag() {
+      if (!interactiveDrag) return;
+      const drag = interactiveDrag;
+      interactiveDrag = null;
+      const startAngle = drag.angle;
+      const SNAP_THRESHOLD = Math.PI / 6; // 轉超過 30° 才到位，否則彈回原位
+      const commit = Math.abs(startAngle) >= SNAP_THRESHOLD;
+      const dir = startAngle >= 0 ? 1 : -1;
+      const endAngle = commit ? dir * (Math.PI / 2) : 0;
+      const duration = commit ? 110 : 100;
+      const startTime = performance.now();
+
+      if (commit && solverQueue.length > 0) stopSolver();
+
+      function step(now) {
+        const t = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const ang = startAngle + (endAngle - startAngle) * eased;
+        activeAnim = { axis: drag.axis, layer: drag.layer, targetAngle: endAngle, currentAngle: ang };
+        drawCube();
+        if (t < 1) {
+          requestAnimationFrame(step);
+        } else {
+          activeAnim = null;
+          if (commit) {
+            const mv = { axis: drag.axis, layer: drag.layer, dir };
+            playClickSound();
+            startSolveTimerIfNeeded();
+            applyMoveInstant(mv);
+            pushToHistory(mv);
+            userMoveCount += 1;
+            drawCube();
+            updateStatusUI();
+            saveState();
+            if (activeSpecialMode === "challenge") {
+              updateSpecialBannerUI();
+              if (!isCubeSolved() && userMoveCount >= challengeLimit) {
+                challengeFailed = true;
+                pauseSolveTimer();
+                updateSpecialBannerUI();
+                showToast("步數用完了！再試一次吧");
+              }
+            }
+            if (isCubeSolved()) {
+              stopSolver();
+              blindCovered = false;
+              if (blindTimerId) { clearInterval(blindTimerId); blindTimerId = null; }
+              drawCube();
+              playWinSound();
+              launchConfetti();
+              if (activeSpecialMode === "duel") {
+                handleDuelSolved();
+              } else if (activeSpecialMode === "challenge") {
+                handleChallengeSolved();
+              } else {
+                if (activeSpecialMode === "blind") {
+                  showToast("🎉 神記憶！盲解成功並揭曉全圖！");
+                  exitSpecialMode();
+                } else {
+                  showToast("🎉 太棒了！六面已完全還原！");
+                }
+                recordSolveIfEligible();
+              }
+            }
+          } else {
+            drawCube();
+          }
+        }
+      }
+      requestAnimationFrame(step);
+    }
     let stickerDragDone = false;
     let downStartX = 0, downStartY = 0;
     let lastOrbitX = 0, lastOrbitY = 0;
@@ -3040,6 +3115,11 @@
         hitSticker = hitTestSticker(cx, cy);
         dragOrbit = false; // 一指絕不轉動整顆魔方，只用來確認轉動單層
       } else if (activePointers.size === 2) {
+        if (interactiveDrag) {
+          interactiveDrag = null;
+          activeAnim = null;
+          drawCube();
+        }
         dragOrbit = false;
         hitSticker = null;
         stickerDragDone = false;
@@ -3082,22 +3162,61 @@
 
       if (wasTwoFinger) return;
 
-      // 一指滑動：若起點壓在格線上，先保持不動；滑進明確貼紙且移動距離 >= 18px 才轉動該層
-      if (!stickerDragDone && !activeAnim) {
-        if (!hitSticker) {
-          const [cx, cy] = clientToCanvasXY(e.clientX, e.clientY);
-          hitSticker = hitTestSticker(cx, cy);
+      // 一指即時跟隨轉動：滑動 12px 立刻鎖定該層並跟著手指轉；放開超過 30° 才定位，否則彈回原位
+      if (interactiveDrag) {
+        const dx = e.clientX - interactiveDrag.startX;
+        const dy = e.clientY - interactiveDrag.startY;
+        const dist = Math.hypot(dx, dy);
+        // 在還沒轉超過 25° 前，若偵測到手勢方向明顯更符合另一個軸向，立刻自動修正成正確滑塊並維持跟手模式
+        if (dist >= 16 && Math.abs(interactiveDrag.angle) < Math.PI / 7.2 && interactiveDrag.refHit) {
+          const ndx = dx / dist, ndy = dy / dist;
+          const curAlign = Math.abs(ndx * interactiveDrag.ux + ndy * interactiveDrag.uy);
+          const checkMove = resolveOneFingerTurn(interactiveDrag.refHit, dx, dy);
+          if (checkMove && checkMove.axis !== interactiveDrag.axis && (checkMove.score - curAlign) > 0.22) {
+            interactiveDrag.axis = checkMove.axis;
+            interactiveDrag.layer = checkMove.layer;
+            interactiveDrag.ux = checkMove.ux;
+            interactiveDrag.uy = checkMove.uy;
+          }
         }
-        if (hitSticker) {
-          const dx = e.clientX - downStartX;
-          const dy = e.clientY - downStartY;
-          if (Math.hypot(dx, dy) >= 18) {
-            const move = resolveOneFingerTurn(hitSticker, dx, dy);
-            stickerDragDone = true;
-            hitSticker = null;
+        const projPx = dx * interactiveDrag.ux + dy * interactiveDrag.uy;
+        const maxAng = Math.PI * 0.62;
+        const ang = Math.max(-maxAng, Math.min(maxAng, projPx / interactiveDrag.pxPerRad));
+        interactiveDrag.angle = ang;
+        activeAnim = { axis: interactiveDrag.axis, layer: interactiveDrag.layer, targetAngle: 0, currentAngle: ang };
+        drawCube();
+        return;
+      }
+
+      if (!stickerDragDone && !activeAnim) {
+        const dx = e.clientX - downStartX;
+        const dy = e.clientY - downStartY;
+        const dist = Math.hypot(dx, dy);
+        if (dist >= 12) {
+          const [mx, my] = clientToCanvasXY(downStartX + dx * 0.5, downStartY + dy * 0.5);
+          const [ex, ey] = clientToCanvasXY(e.clientX, e.clientY);
+          const refHit = hitSticker || hitTestSticker(mx, my) || hitTestSticker(ex, ey);
+          if (refHit) {
+            const move = resolveOneFingerTurn(refHit, dx, dy);
             if (move) {
-              if (solverQueue.length > 0) stopSolver();
-              triggerMove(move, { recordHistory: true, countAsUser: true });
+              const ux = move.ux, uy = move.uy;
+              const rect = cubeCanvas.getBoundingClientRect();
+              const pxPerRad = Math.max(45, Math.min(130, Math.min(rect.width, rect.height) * 0.24));
+              const projPx = dx * ux + dy * uy;
+              const maxAng = Math.PI * 0.62;
+              const ang = Math.max(-maxAng, Math.min(maxAng, projPx / pxPerRad));
+              interactiveDrag = {
+                axis: move.axis,
+                layer: move.layer,
+                ux, uy,
+                refHit,
+                startX: downStartX,
+                startY: downStartY,
+                pxPerRad,
+                angle: ang
+              };
+              activeAnim = { axis: move.axis, layer: move.layer, targetAngle: 0, currentAngle: ang };
+              drawCube();
             }
           }
         }
@@ -3112,6 +3231,12 @@
       }
       if (activePointers.size > 0) return;
 
+      if (interactiveDrag) {
+        finishInteractiveDrag();
+        stickerDragDone = true;
+        hitSticker = null;
+        return;
+      }
       if (wasTwoFinger || dragOrbit) {
         saveState();
       }
@@ -5243,19 +5368,26 @@
       stopZoomMacroRun();
       stopLoadedMacroTimer();
       stopSolver();
-      const res = resolveUnifiedMacroMoves(m.seq);
-      if (!res || !res.moves.length) {
-        if (zoomMacroStatus) zoomMacroStatus.textContent = `格式錯誤：${m.name}`;
-        return;
-      }
       const st = getOrInitZoomMacroState(m);
+      const canResume = !!(st.moves && st.moves.length > 0 && st.idx > 0 && !st.done && st.idx < st.moves.length);
+      if (!canResume) {
+        const res = resolveUnifiedMacroMoves(m.seq);
+        if (!res || !res.moves.length) {
+          if (zoomMacroStatus) zoomMacroStatus.textContent = `格式錯誤：${m.name}`;
+          return;
+        }
+        st.moves = res.moves;
+        st.isFixedWorld = res.isFixedWorld;
+        st.idx = 0;
+        st.done = false;
+      }
       resetOtherZoomMacroStates(st.key);
-      st.moves = res.moves;
-      st.isFixedWorld = res.isFixedWorld;
-      st.idx = 0;
-      st.done = false;
       zoomMacroRunningKey = st.key;
-      if (zoomMacroStatus) zoomMacroStatus.textContent = `自動執行中：${m.name}（0/${st.moves.length}）`;
+      if (zoomMacroStatus) {
+        zoomMacroStatus.textContent = canResume
+          ? `繼續執行中：${m.name}（${st.idx}/${st.moves.length}）`
+          : `自動執行中：${m.name}（0/${st.moves.length}）`;
+      }
       updateZoomMacroDockClasses();
 
       const advance = () => {
@@ -5339,7 +5471,13 @@
           isLongPress = true;
           btn.classList.add("is-holding");
           if (navigator.vibrate) navigator.vibrate(15);
-          if (zoomMacroStatus) zoomMacroStatus.textContent = `放開即完整執行：${m.name}`;
+          if (zoomMacroStatus) {
+            const holdSt = zoomMacroStates.get(getMacroKey(m));
+            const willResume = !!(holdSt && holdSt.moves && holdSt.idx > 0 && !holdSt.done && holdSt.idx < holdSt.moves.length);
+            zoomMacroStatus.textContent = willResume
+              ? `放開即接續跑完：${m.name}（剩 ${holdSt.moves.length - holdSt.idx} 步）`
+              : `放開即完整執行：${m.name}`;
+          }
         }, 1000);
       });
 
