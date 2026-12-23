@@ -1679,7 +1679,12 @@
 
     function updateTimerUI() {
       const el = document.getElementById("timerLabel");
-      if (el) el.textContent = "⏱ " + formatTimer(getCurrentElapsedMs());
+      if (!el) return;
+      if (timerRunning) {
+        el.textContent = "⏱ 計時中";
+      } else {
+        el.textContent = "⏱ " + formatTimer(getCurrentElapsedMs());
+      }
     }
 
     function stopTimerTick() {
@@ -1687,12 +1692,9 @@
     }
 
     function startTimerTick() {
+      // 省電模式：只記錄開始時間點，不再每幀跳表；完成或暫停時一次計算總時間
       stopTimerTick();
-      function tick() {
-        updateTimerUI();
-        if (timerRunning) timerRafId = requestAnimationFrame(tick);
-      }
-      timerRafId = requestAnimationFrame(tick);
+      updateTimerUI();
     }
 
     function startSolveTimerIfNeeded() {
@@ -3333,6 +3335,8 @@
         }
         solverIndex -= 1;
         updateSolverStepUI();
+      } else if (typeof restoreZoomMacroSnapshot === "function" && stageCard.classList.contains("zoom-mode") && !zoomMacroRunningKey && zoomMacroUndoStack.length > 0) {
+        restoreZoomMacroSnapshot();
       } else if (loadedMacro && loadedMacro.idx > 0 && !loadedMacro.timer) {
         loadedMacro.idx -= 1;
         renderActiveMacroBar();
@@ -3356,6 +3360,7 @@
         if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
       } else {
         if (typeof stopZoomMacroRun === "function") stopZoomMacroRun();
+        if (typeof zoomMacroUndoStack !== "undefined") zoomMacroUndoStack.length = 0;
       }
       drawCube();
     }
@@ -5019,6 +5024,48 @@
     const zoomMacroStates = new Map();
     let zoomMacroTimer = null;
     let zoomMacroRunningKey = null;
+    let zoomMacroActiveKey = null;
+    const zoomMacroUndoStack = [];
+
+    function pushZoomMacroSnapshot() {
+      const states = [];
+      for (const [k, s] of zoomMacroStates.entries()) {
+        if (s.idx > 0 || s.done) {
+          states.push({ key: k, idx: s.idx, done: s.done });
+        }
+      }
+      zoomMacroUndoStack.push({ activeKey: zoomMacroActiveKey, states });
+      if (zoomMacroUndoStack.length > 300) zoomMacroUndoStack.shift();
+    }
+
+    function restoreZoomMacroSnapshot() {
+      if (zoomMacroUndoStack.length === 0) return false;
+      const snap = zoomMacroUndoStack.pop();
+      for (const s of zoomMacroStates.values()) {
+        s.idx = 0;
+        s.done = false;
+      }
+      for (const item of snap.states) {
+        const s = zoomMacroStates.get(item.key);
+        if (s) {
+          s.idx = item.idx;
+          s.done = item.done;
+        }
+      }
+      zoomMacroActiveKey = snap.activeKey;
+      if (zoomMacroStatus) {
+        const activeSt = zoomMacroActiveKey ? zoomMacroStates.get(zoomMacroActiveKey) : null;
+        if (activeSt && activeSt.done && activeSt.moves) {
+          zoomMacroStatus.textContent = `已完成：${activeSt.name}（${activeSt.idx}/${activeSt.moves.length}）`;
+        } else if (activeSt && activeSt.idx > 0 && activeSt.moves) {
+          zoomMacroStatus.textContent = `進行中：${activeSt.name}（${activeSt.idx}/${activeSt.moves.length}）`;
+        } else {
+          zoomMacroStatus.textContent = "點一下：步進・長按放開：完整跑一次";
+        }
+      }
+      updateZoomMacroDockClasses();
+      return true;
+    }
 
     function getMacroFirstChar(name) {
       const chars = Array.from((name || "").trim());
@@ -5071,9 +5118,21 @@
       });
     }
 
+    function resetOtherZoomMacroStates(activeKey) {
+      zoomMacroActiveKey = activeKey;
+      for (const [k, other] of zoomMacroStates.entries()) {
+        if (k !== activeKey) {
+          other.idx = 0;
+          other.done = false;
+        }
+      }
+    }
+
     function stepZoomMacroOnce(m) {
       if (activeAnim) return false;
+      pushZoomMacroSnapshot();
       const st = getOrInitZoomMacroState(m);
+      resetOtherZoomMacroStates(st.key);
       if (!st.moves || st.idx === 0 || st.done || st.idx >= st.moves.length) {
         const res = resolveUnifiedMacroMoves(m.seq);
         if (!res || !res.moves.length) {
@@ -5107,6 +5166,7 @@
         return;
       }
       const st = getOrInitZoomMacroState(m);
+      resetOtherZoomMacroStates(st.key);
       st.moves = res.moves;
       st.isFixedWorld = res.isFixedWorld;
       st.idx = 0;
@@ -5125,6 +5185,7 @@
           return;
         }
         if (activeAnim) return;
+        pushZoomMacroSnapshot();
         const mv = st.moves[st.idx++];
         const isLast = st.idx >= st.moves.length;
         if (zoomMacroStatus) {
