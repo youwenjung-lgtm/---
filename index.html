@@ -233,14 +233,14 @@
     }
     .zoom-macro-btn {
       flex: 0 0 auto;
-      min-width: 48px;
+      min-width: 58px;
       height: 48px;
       padding: 0 10px;
       border-radius: 14px;
       border: 1.5px solid #334155;
       background: #111827;
       color: #f8fafc;
-      font-size: 20px;
+      font-size: 16px;
       font-weight: 800;
       line-height: 1;
       display: inline-flex;
@@ -4372,6 +4372,39 @@
     });
 
     const STORAGE_MACROS_KEY = "vangogh_cube_macros_v1";
+    const STORAGE_MACRO_ORDER_KEY = "vangogh_cube_macro_order_v1";
+    let macroOrder = [];
+    try {
+      const savedOrder = JSON.parse(localStorage.getItem(STORAGE_MACRO_ORDER_KEY) || "[]");
+      if (Array.isArray(savedOrder)) macroOrder = savedOrder.map(String);
+    } catch (e) {}
+    function saveMacroOrder() {
+      try { localStorage.setItem(STORAGE_MACRO_ORDER_KEY, JSON.stringify(macroOrder)); } catch (e) {}
+    }
+    function getMacroKey(m) {
+      return m.id ? String(m.id) : `builtin:${m.name}`;
+    }
+    function getOrderedAllMacros() {
+      const combined = [...DEFAULT_MACROS, ...customMacros];
+      const byKey = new Map();
+      for (const m of combined) byKey.set(getMacroKey(m), m);
+      const out = [];
+      const seen = new Set();
+      for (const k of macroOrder) {
+        if (byKey.has(k) && !seen.has(k)) {
+          out.push(byKey.get(k));
+          seen.add(k);
+        }
+      }
+      for (const m of combined) {
+        const k = getMacroKey(m);
+        if (!seen.has(k)) {
+          out.push(m);
+          seen.add(k);
+        }
+      }
+      return out;
+    }
     const DEFAULT_MACROS = [
       { id: "d6", name: "4×4 換心 3 循環 (前→上→後)", seq: "直3+ 橫4- 直2- 橫4+ 直3- 橫4- 直2+ 橫4+", builtin: true },
       { id: "d1", name: "右手四步 (Sexy Move)", seq: "R U R' U'", builtin: true },
@@ -4545,8 +4578,8 @@
     function renderMacroList() {
       const listEl = document.getElementById("macroList");
       listEl.innerHTML = "";
-      const all = [...DEFAULT_MACROS, ...customMacros];
-      for (const m of all) {
+      const all = getOrderedAllMacros();
+      all.forEach((m, idx) => {
         const row = document.createElement("div");
         row.className = "macro-row";
         const meta = document.createElement("div");
@@ -4581,48 +4614,68 @@
         pinBtn.addEventListener("click", () => loadMacroToMainBar(m.seq, m.name));
         acts.appendChild(pinBtn);
 
+        const moveOrder = (delta) => {
+          const keys = all.map(getMacroKey);
+          const target = idx + delta;
+          if (target < 0 || target >= keys.length) return;
+          const tmp = keys[target];
+          keys[target] = keys[idx];
+          keys[idx] = tmp;
+          macroOrder = keys;
+          saveMacroOrder();
+          renderMacroList();
+          if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
+        };
+
+        const upBtn = document.createElement("button");
+        upBtn.type = "button";
+        upBtn.className = "btn";
+        upBtn.style.padding = "5px 7px";
+        upBtn.style.fontSize = "11px";
+        upBtn.textContent = "↑";
+        upBtn.title = "往上移";
+        upBtn.disabled = idx <= 0;
+        upBtn.style.opacity = idx <= 0 ? "0.35" : "1";
+        upBtn.addEventListener("click", () => moveOrder(-1));
+        acts.appendChild(upBtn);
+
+        const downBtn = document.createElement("button");
+        downBtn.type = "button";
+        downBtn.className = "btn";
+        downBtn.style.padding = "5px 7px";
+        downBtn.style.fontSize = "11px";
+        downBtn.textContent = "↓";
+        downBtn.title = "往下移";
+        downBtn.disabled = idx >= all.length - 1;
+        downBtn.style.opacity = idx >= all.length - 1 ? "0.35" : "1";
+        downBtn.addEventListener("click", () => moveOrder(1));
+        acts.appendChild(downBtn);
+
         if (!m.builtin) {
-          const cIdx = customMacros.findIndex((x) => x.id === m.id);
-
-          const upBtn = document.createElement("button");
-          upBtn.type = "button";
-          upBtn.className = "btn";
-          upBtn.style.padding = "5px 7px";
-          upBtn.style.fontSize = "11px";
-          upBtn.textContent = "↑";
-          upBtn.title = "往上移";
-          upBtn.disabled = cIdx <= 0;
-          upBtn.style.opacity = cIdx <= 0 ? "0.35" : "1";
-          upBtn.addEventListener("click", () => {
-            if (cIdx <= 0) return;
-            const tmp = customMacros[cIdx - 1];
-            customMacros[cIdx - 1] = customMacros[cIdx];
-            customMacros[cIdx] = tmp;
+          const editNameBtn = document.createElement("button");
+          editNameBtn.type = "button";
+          editNameBtn.className = "btn";
+          editNameBtn.style.padding = "5px 7px";
+          editNameBtn.style.fontSize = "11px";
+          editNameBtn.textContent = "✎";
+          editNameBtn.title = "修改公式名稱";
+          editNameBtn.addEventListener("click", () => {
+            const nextName = prompt("輸入新的公式名稱（前兩個字會當放大模式按鈕）：", m.name);
+            if (nextName === null) return;
+            const trimmed = nextName.trim();
+            if (!trimmed) {
+              showToast("名稱不能是空白的喔");
+              return;
+            }
+            const target = customMacros.find((x) => x.id === m.id);
+            if (!target) return;
+            target.name = trimmed;
             saveCustomMacros();
             renderMacroList();
             if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
+            showToast(`已改名為「${trimmed}」`);
           });
-          acts.appendChild(upBtn);
-
-          const downBtn = document.createElement("button");
-          downBtn.type = "button";
-          downBtn.className = "btn";
-          downBtn.style.padding = "5px 7px";
-          downBtn.style.fontSize = "11px";
-          downBtn.textContent = "↓";
-          downBtn.title = "往下移";
-          downBtn.disabled = cIdx < 0 || cIdx >= customMacros.length - 1;
-          downBtn.style.opacity = (cIdx < 0 || cIdx >= customMacros.length - 1) ? "0.35" : "1";
-          downBtn.addEventListener("click", () => {
-            if (cIdx < 0 || cIdx >= customMacros.length - 1) return;
-            const tmp = customMacros[cIdx + 1];
-            customMacros[cIdx + 1] = customMacros[cIdx];
-            customMacros[cIdx] = tmp;
-            saveCustomMacros();
-            renderMacroList();
-            if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
-          });
-          acts.appendChild(downBtn);
+          acts.appendChild(editNameBtn);
 
           const delBtn = document.createElement("button");
           delBtn.type = "button";
@@ -4631,8 +4684,11 @@
           delBtn.style.fontSize = "11px";
           delBtn.textContent = "🗑";
           delBtn.addEventListener("click", () => {
+            const delKey = getMacroKey(m);
             customMacros = customMacros.filter((x) => x.id !== m.id);
+            macroOrder = macroOrder.filter((k) => k !== delKey);
             saveCustomMacros();
+            saveMacroOrder();
             renderMacroList();
             if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
           });
@@ -4641,7 +4697,7 @@
         row.appendChild(meta);
         row.appendChild(acts);
         listEl.appendChild(row);
-      }
+      });
     }
 
     function formatLayerMovesUnified(compactMoves) {
@@ -4924,13 +4980,9 @@
     let zoomMacroTimer = null;
     let zoomMacroRunningKey = null;
 
-    function getMacroKey(m) {
-      return m.id ? String(m.id) : `builtin:${m.name}`;
-    }
-
     function getMacroFirstChar(name) {
       const chars = Array.from((name || "").trim());
-      return chars.length ? chars[0] : "式";
+      return chars.length ? chars.slice(0, 2).join("") : "公式";
     }
 
     function stopZoomMacroRun() {
@@ -5113,7 +5165,7 @@
     function renderZoomMacroDock() {
       if (!zoomMacroRow) return;
       zoomMacroRow.innerHTML = "";
-      const all = [...DEFAULT_MACROS, ...customMacros];
+      const all = getOrderedAllMacros();
       if (!all.length) {
         if (zoomMacroStatus) zoomMacroStatus.textContent = "公式本目前是空的";
         return;
