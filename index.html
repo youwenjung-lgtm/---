@@ -16,6 +16,15 @@
     }
     .btn, .pill-toggle, .slot-pill, .select-pill, button {
       touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .modal-backdrop, .modal-card {
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    body.modal-open {
+      overflow: hidden;
+      overscroll-behavior: none;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
@@ -375,9 +384,12 @@
       color: #cbd5e1;
       line-height: 1.55;
       word-break: break-word;
+      position: relative;
       height: 44px;
       overflow-y: auto;
       overflow-anchor: none;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
       padding: 2px 0;
     }
     body.theme-light .active-macro-seq {
@@ -4477,9 +4489,9 @@
       if (seqInput) seqInput.value = seqStr;
       renderMacroList();
       document.getElementById("macrosModal").classList.remove("hidden");
+      document.body.classList.add("modal-open");
       if (nameInput) {
         nameInput.placeholder = `我的 ${cubeSize}×${cubeSize} 公式（例：換角）`;
-        nameInput.scrollIntoView({ block: "center" });
       }
       showToast(
         opt.savedCount > 0
@@ -4491,6 +4503,7 @@
     document.getElementById("openMacrosBtn").addEventListener("click", () => {
       renderMacroList();
       document.getElementById("macrosModal").classList.remove("hidden");
+      document.body.classList.add("modal-open");
     });
     function parseSolutionSequence(seqStr, n) {
       const cleaned = (seqStr || "")
@@ -4590,20 +4603,40 @@
         activeMacroBar.classList.add("hidden");
         return;
       }
+      const savedWinY = window.scrollY || window.pageYOffset || 0;
       activeMacroBar.classList.remove("hidden");
       const total = loadedMacro.moves.length;
       const cur = Math.min(loadedMacro.idx, total);
       activeMacroTitle.textContent = `📌 ${loadedMacro.name}（${cur}/${total}）`;
-      activeMacroSeq.innerHTML = loadedMacro.tokens.map((tok, i) => {
-        if (i < loadedMacro.idx) return `<span class="tok-done">${tok}</span>`;
-        if (i === loadedMacro.idx) return `<span class="tok-cur">${tok}</span>`;
-        return `<span>${tok}</span>`;
-      }).join(" ");
+      // 只切換 class，不整段重建 innerHTML，避免 iPhone Safari 版面重算與跳動
+      const spans = activeMacroSeq.children;
+      if (spans.length !== loadedMacro.tokens.length) {
+        activeMacroSeq.innerHTML = loadedMacro.tokens.map((tok) => `<span>${tok}</span>`).join("");
+      }
+      let curEl = null;
+      for (let i = 0; i < activeMacroSeq.children.length; i++) {
+        const sp = activeMacroSeq.children[i];
+        if (i < loadedMacro.idx) {
+          sp.className = "tok-done";
+        } else if (i === loadedMacro.idx) {
+          sp.className = "tok-cur";
+          curEl = sp;
+        } else {
+          sp.className = "";
+        }
+      }
       activeMacroStepBtn.textContent = loadedMacro.idx >= total ? "👣 從頭再走一步" : "👣 步進（下一步）";
-      const curEl = activeMacroSeq.querySelector(".tok-cur");
       if (curEl) {
-        const top = curEl.offsetTop - activeMacroSeq.offsetTop - 6;
-        activeMacroSeq.scrollTop = Math.max(0, top);
+        const desired = Math.max(0, curEl.offsetTop - 6);
+        if (Math.abs(activeMacroSeq.scrollTop - desired) > 4) {
+          activeMacroSeq.scrollTop = desired;
+        }
+      } else {
+        activeMacroSeq.scrollTop = 0;
+      }
+      // 強制鎖住主頁面捲動位置，防止 iOS 把內部捲動冒泡到整頁
+      if (Math.abs((window.scrollY || window.pageYOffset || 0) - savedWinY) > 1) {
+        window.scrollTo(0, savedWinY);
       }
     }
 
@@ -4633,7 +4666,9 @@
         timer: null
       };
       document.getElementById("macrosModal").classList.add("hidden");
+      document.body.classList.remove("modal-open");
       renderActiveMacroBar();
+      requestAnimationFrame(() => window.scrollTo(0, 0));
       showToast(`已載入「${name}」到主頁，可隨時按「步進」或「執行」`);
     }
 
@@ -4693,6 +4728,7 @@
 
     document.getElementById("closeMacrosBtn").addEventListener("click", () => {
       document.getElementById("macrosModal").classList.add("hidden");
+      document.body.classList.remove("modal-open");
     });
     document.getElementById("addMacroBtn").addEventListener("click", () => {
       const name = document.getElementById("macroNameInput").value.trim() || "自訂公式";
