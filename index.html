@@ -5388,7 +5388,7 @@
         if (activeSt && activeSt.done && activeSt.moves) {
           zoomMacroStatus.textContent = `已完成：${activeSt.name}（${activeSt.idx}/${activeSt.moves.length}）`;
         } else if (activeSt && activeSt.idx > 0 && activeSt.moves) {
-          zoomMacroStatus.textContent = `進行中：${activeSt.name}（${activeSt.idx}/${activeSt.moves.length}）`;
+          zoomMacroStatus.textContent = formatZoomProgressWithNext(activeSt, "進行中");
         } else {
           zoomMacroStatus.textContent = "點一下：步進・長按放開：完整跑一次";
         }
@@ -5459,6 +5459,31 @@
       });
     }
 
+    function expandMacroDisplayTokens(seqStr) {
+      const cleaned = (seqStr || "").replace(/[’‘]/g, "'").replace(/[，,]/g, " ").trim();
+      if (!cleaned) return [];
+      const out = [];
+      for (const raw of cleaned.split(/\s+/)) {
+        if (/(\(180°\)|180°|2)$/.test(raw)) {
+          const base = raw.replace(/(\(180°\)|180°|2)$/, "");
+          const label = /[直橫前]/.test(base) ? base + "+" : base;
+          out.push(label, label);
+        } else if (raw) {
+          out.push(raw);
+        }
+      }
+      return out;
+    }
+
+    function formatZoomProgressWithNext(st, prefix) {
+      const total = st.moves ? st.moves.length : 0;
+      const toks = st.tokens && st.tokens.length === total ? st.tokens : expandMacroDisplayTokens(st.seq);
+      const nextTok = (st.idx >= 0 && st.idx < toks.length) ? toks[st.idx] : "";
+      return nextTok
+        ? `${prefix}：${st.name}（${st.idx}/${total}）・下一步：${nextTok}`
+        : `${prefix}：${st.name}（${st.idx}/${total}）`;
+    }
+
     function resetOtherZoomMacroStates(activeKey) {
       zoomMacroActiveKey = activeKey;
       for (const [k, other] of zoomMacroStates.entries()) {
@@ -5481,6 +5506,7 @@
           return false;
         }
         st.moves = res.moves;
+        st.tokens = expandMacroDisplayTokens(m.seq);
         st.isFixedWorld = res.isFixedWorld;
         st.idx = 0;
         st.done = false;
@@ -5490,7 +5516,7 @@
         st.done = true;
         if (zoomMacroStatus) zoomMacroStatus.textContent = `已完成：${m.name}（${st.idx}/${st.moves.length}）`;
       } else {
-        if (zoomMacroStatus) zoomMacroStatus.textContent = `進行中：${m.name}（${st.idx}/${st.moves.length}）`;
+        if (zoomMacroStatus) zoomMacroStatus.textContent = formatZoomProgressWithNext(st, "進行中");
       }
       updateZoomMacroDockClasses();
       triggerMove(mv, { recordHistory: true, countAsUser: true });
@@ -5510,6 +5536,7 @@
           return;
         }
         st.moves = res.moves;
+        st.tokens = expandMacroDisplayTokens(m.seq);
         st.isFixedWorld = res.isFixedWorld;
         st.idx = 0;
         st.done = false;
@@ -5539,7 +5566,7 @@
         if (zoomMacroStatus) {
           zoomMacroStatus.textContent = isLast
             ? `即將完成：${m.name}（${st.idx}/${st.moves.length}）`
-            : `自動執行中：${m.name}（${st.idx}/${st.moves.length}）`;
+            : formatZoomProgressWithNext(st, "自動執行中");
         }
         triggerMove(mv, { recordHistory: true, countAsUser: true });
         if (isLast) {
