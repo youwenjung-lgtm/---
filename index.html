@@ -169,20 +169,110 @@
     }
     .stage-card.zoom-mode .cube-arena {
       width: 100vw;
-      height: 100dvh;
+      height: calc(100dvh - 96px - env(safe-area-inset-bottom));
       max-width: 100vw;
-      max-height: 100dvh;
+      max-height: calc(100dvh - 96px - env(safe-area-inset-bottom));
+      margin-bottom: calc(96px + env(safe-area-inset-bottom));
       display: flex;
       align-items: center;
       justify-content: center;
     }
     .stage-card.zoom-mode .cube-canvas {
-      width: min(100vw, 100dvh);
-      height: min(100vw, 100dvh);
+      width: min(100vw, calc(100dvh - 98px - env(safe-area-inset-bottom)));
+      height: min(100vw, calc(100dvh - 98px - env(safe-area-inset-bottom)));
       max-width: 100vw;
-      max-height: 100dvh;
+      max-height: calc(100dvh - 98px - env(safe-area-inset-bottom));
       background: #000000 !important;
       border-radius: 0;
+    }
+    .zoom-macro-dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 95;
+      background: #000000;
+      border-top: 1px solid rgba(148, 163, 184, 0.22);
+      padding: 6px 12px max(12px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      user-select: none;
+      -webkit-user-select: none;
+      overscroll-behavior: contain;
+    }
+    .zoom-macro-dock.hidden {
+      display: none !important;
+    }
+    .zoom-macro-status {
+      font-size: 11px;
+      color: #94a3b8;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-height: 15px;
+      line-height: 15px;
+    }
+    .zoom-macro-row {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
+      padding: 2px 4px;
+      scrollbar-width: none;
+    }
+    .zoom-macro-row::-webkit-scrollbar {
+      display: none;
+    }
+    .zoom-macro-btn {
+      flex: 0 0 auto;
+      min-width: 48px;
+      height: 48px;
+      padding: 0 10px;
+      border-radius: 14px;
+      border: 1.5px solid #334155;
+      background: #111827;
+      color: #f8fafc;
+      font-size: 20px;
+      font-weight: 800;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .zoom-macro-btn:active,
+    .zoom-macro-btn.is-holding {
+      transform: scale(0.92);
+    }
+    .zoom-macro-btn.is-holding {
+      border-color: #fde047;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.7);
+    }
+    .zoom-macro-btn.is-progress {
+      background: #facc15;
+      border-color: #fef08a;
+      color: #0f172a;
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.55);
+    }
+    .zoom-macro-btn.is-done {
+      background: #22c55e;
+      border-color: #86efac;
+      color: #052e16;
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.55);
     }
     .zoom-exit-x {
       position: fixed;
@@ -1273,6 +1363,10 @@
   </div>
 
   <button type="button" id="zoomExitXBtn" class="zoom-exit-x hidden" aria-label="退出放大">✕</button>
+  <div id="zoomMacroDock" class="zoom-macro-dock hidden" aria-label="放大模式公式列">
+    <div id="zoomMacroStatus" class="zoom-macro-status">點一下：步進・長按放開：完整跑一次</div>
+    <div id="zoomMacroRow" class="zoom-macro-row"></div>
+  </div>
   <button type="button" id="exitShowcaseBtn" class="showcase-overlay-btn hidden">✕ 結束動態展示</button>
   <canvas id="confettiCanvas" class="confetti-canvas hidden"></canvas>
   <div id="toast" class="toast hidden"></div>
@@ -3212,10 +3306,17 @@
     function setZoomMode(zoomed) {
       stageCard.classList.toggle("zoom-mode", zoomed);
       zoomExitXBtn.classList.toggle("hidden", !zoomed);
+      const dock = document.getElementById("zoomMacroDock");
+      if (dock) dock.classList.toggle("hidden", !zoomed);
       zoomToggleBtn.textContent = zoomed ? "✕ 退出放大" : "🔍 放大解題";
       const targetRes = zoomed ? 520 : 320;
       cubeCanvas.width = targetRes;
       cubeCanvas.height = targetRes;
+      if (zoomed) {
+        if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
+      } else {
+        if (typeof stopZoomMacroRun === "function") stopZoomMacroRun();
+      }
       drawCube();
     }
     zoomToggleBtn.addEventListener("click", () => {
@@ -4338,11 +4439,57 @@
       return sel ? (parseInt(sel.value, 10) || 550) : 550;
     }
 
+    function resolveZhSequenceForCurrentView(seqStr, n) {
+      const cleaned = (seqStr || "")
+        .replace(/[’‘]/g, "'")
+        .replace(/[，,]/g, " ")
+        .trim();
+      if (!cleaned) return null;
+      const parts = cleaned.split(/\s+/);
+      const max = n - 1;
+      const wR = viewerToWorldAxis(1, 0, 0);
+      const wU = viewerToWorldAxis(0, 1, 0);
+      const wF = viewerToWorldAxis(0, 0, 1);
+      const dirR = resolveMacroTokenForCurrentView("R").dir;
+      const dirU = resolveMacroTokenForCurrentView("U").dir;
+      const dirF = resolveMacroTokenForCurrentView("F").dir;
+
+      const out = [];
+      for (const tok of parts) {
+        const zh = tok.match(/^([直橫前])(\d+)(\+|-|\(180°\)|180°|2)$/);
+        if (zh) {
+          const kind = zh[1];
+          const k = parseInt(zh[2], 10) - 1;
+          if (k < 0 || k > max) return null;
+          const ax = kind === "直" ? wR : (kind === "橫" ? wU : wF);
+          const plusDir = kind === "直" ? dirR : (kind === "橫" ? dirU : dirF);
+          const layer = ax.sign > 0 ? k : (max - k);
+          if (zh[3] === "+") out.push({ axis: ax.axis, layer, dir: plusDir });
+          else if (zh[3] === "-") out.push({ axis: ax.axis, layer, dir: -plusDir });
+          else {
+            out.push({ axis: ax.axis, layer, dir: plusDir });
+            out.push({ axis: ax.axis, layer, dir: plusDir });
+          }
+          continue;
+        }
+        const std = tok.match(/^([UDRLFB])(['2]?)$/);
+        if (std) {
+          const base = std[1], mod = std[2];
+          const times = mod === "2" ? 2 : 1;
+          const tokStr = mod === "'" ? base + "'" : base;
+          for (let i = 0; i < times; i++) out.push(resolveMacroTokenForCurrentView(tokStr));
+          continue;
+        }
+        return null;
+      }
+      return out.length > 0 ? out : null;
+    }
+
     function resolveUnifiedMacroMoves(seqStr) {
       const hasZh = /[直橫前]/.test(seqStr || "");
       if (hasZh) {
-        const ms = parseSolutionSequence(seqStr, cubeSize);
-        return ms ? { moves: ms, isFixedWorld: true } : null;
+        const ms = resolveZhSequenceForCurrentView(seqStr, cubeSize);
+        return ms ? { moves: ms, isFixedWorld: false } : null;
       }
       const tokens = parseMacroSequence(seqStr);
       if (tokens) {
@@ -4435,6 +4582,48 @@
         acts.appendChild(pinBtn);
 
         if (!m.builtin) {
+          const cIdx = customMacros.findIndex((x) => x.id === m.id);
+
+          const upBtn = document.createElement("button");
+          upBtn.type = "button";
+          upBtn.className = "btn";
+          upBtn.style.padding = "5px 7px";
+          upBtn.style.fontSize = "11px";
+          upBtn.textContent = "↑";
+          upBtn.title = "往上移";
+          upBtn.disabled = cIdx <= 0;
+          upBtn.style.opacity = cIdx <= 0 ? "0.35" : "1";
+          upBtn.addEventListener("click", () => {
+            if (cIdx <= 0) return;
+            const tmp = customMacros[cIdx - 1];
+            customMacros[cIdx - 1] = customMacros[cIdx];
+            customMacros[cIdx] = tmp;
+            saveCustomMacros();
+            renderMacroList();
+            if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
+          });
+          acts.appendChild(upBtn);
+
+          const downBtn = document.createElement("button");
+          downBtn.type = "button";
+          downBtn.className = "btn";
+          downBtn.style.padding = "5px 7px";
+          downBtn.style.fontSize = "11px";
+          downBtn.textContent = "↓";
+          downBtn.title = "往下移";
+          downBtn.disabled = cIdx < 0 || cIdx >= customMacros.length - 1;
+          downBtn.style.opacity = (cIdx < 0 || cIdx >= customMacros.length - 1) ? "0.35" : "1";
+          downBtn.addEventListener("click", () => {
+            if (cIdx < 0 || cIdx >= customMacros.length - 1) return;
+            const tmp = customMacros[cIdx + 1];
+            customMacros[cIdx + 1] = customMacros[cIdx];
+            customMacros[cIdx] = tmp;
+            saveCustomMacros();
+            renderMacroList();
+            if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
+          });
+          acts.appendChild(downBtn);
+
           const delBtn = document.createElement("button");
           delBtn.type = "button";
           delBtn.className = "btn";
@@ -4445,6 +4634,7 @@
             customMacros = customMacros.filter((x) => x.id !== m.id);
             saveCustomMacros();
             renderMacroList();
+            if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
           });
           acts.appendChild(delBtn);
         }
@@ -4725,6 +4915,226 @@
       loadedMacro = null;
       renderActiveMacroBar();
     });
+
+    // === 放大解題底部黑色公式快捷列 ===
+    const zoomMacroDock = document.getElementById("zoomMacroDock");
+    const zoomMacroStatus = document.getElementById("zoomMacroStatus");
+    const zoomMacroRow = document.getElementById("zoomMacroRow");
+    const zoomMacroStates = new Map();
+    let zoomMacroTimer = null;
+    let zoomMacroRunningKey = null;
+
+    function getMacroKey(m) {
+      return m.id ? String(m.id) : `builtin:${m.name}`;
+    }
+
+    function getMacroFirstChar(name) {
+      const chars = Array.from((name || "").trim());
+      return chars.length ? chars[0] : "式";
+    }
+
+    function stopZoomMacroRun() {
+      if (zoomMacroTimer) {
+        clearInterval(zoomMacroTimer);
+        zoomMacroTimer = null;
+      }
+      zoomMacroRunningKey = null;
+    }
+
+    function getOrInitZoomMacroState(m) {
+      const key = getMacroKey(m);
+      let st = zoomMacroStates.get(key);
+      if (!st || st.seq !== m.seq) {
+        st = {
+          key,
+          name: m.name,
+          seq: m.seq,
+          moves: null,
+          isFixedWorld: false,
+          idx: 0,
+          done: false
+        };
+        zoomMacroStates.set(key, st);
+      } else {
+        st.name = m.name;
+      }
+      return st;
+    }
+
+    function updateZoomMacroDockClasses() {
+      if (!zoomMacroRow) return;
+      const btns = zoomMacroRow.querySelectorAll(".zoom-macro-btn");
+      btns.forEach((btn) => {
+        const key = btn.dataset.key;
+        const st = zoomMacroStates.get(key);
+        btn.classList.remove("is-progress", "is-done");
+        if (!st) return;
+        if (zoomMacroRunningKey === key) {
+          btn.classList.add("is-progress");
+        } else if (st.done) {
+          btn.classList.add("is-done");
+        } else if (st.idx > 0 && st.moves && st.idx < st.moves.length) {
+          btn.classList.add("is-progress");
+        }
+      });
+    }
+
+    function stepZoomMacroOnce(m) {
+      if (activeAnim) return false;
+      const st = getOrInitZoomMacroState(m);
+      if (!st.moves || st.idx === 0 || st.done || st.idx >= st.moves.length) {
+        const res = resolveUnifiedMacroMoves(m.seq);
+        if (!res || !res.moves.length) {
+          if (zoomMacroStatus) zoomMacroStatus.textContent = `格式錯誤：${m.name}`;
+          return false;
+        }
+        st.moves = res.moves;
+        st.isFixedWorld = res.isFixedWorld;
+        st.idx = 0;
+        st.done = false;
+      }
+      const mv = st.moves[st.idx++];
+      if (st.idx >= st.moves.length) {
+        st.done = true;
+        if (zoomMacroStatus) zoomMacroStatus.textContent = `已完成：${m.name}（${st.idx}/${st.moves.length}）`;
+      } else {
+        if (zoomMacroStatus) zoomMacroStatus.textContent = `進行中：${m.name}（${st.idx}/${st.moves.length}）`;
+      }
+      updateZoomMacroDockClasses();
+      triggerMove(mv, { recordHistory: true, countAsUser: true });
+      return true;
+    }
+
+    function runZoomMacroFull(m) {
+      stopZoomMacroRun();
+      stopLoadedMacroTimer();
+      stopSolver();
+      const res = resolveUnifiedMacroMoves(m.seq);
+      if (!res || !res.moves.length) {
+        if (zoomMacroStatus) zoomMacroStatus.textContent = `格式錯誤：${m.name}`;
+        return;
+      }
+      const st = getOrInitZoomMacroState(m);
+      st.moves = res.moves;
+      st.isFixedWorld = res.isFixedWorld;
+      st.idx = 0;
+      st.done = false;
+      zoomMacroRunningKey = st.key;
+      if (zoomMacroStatus) zoomMacroStatus.textContent = `自動執行中：${m.name}（0/${st.moves.length}）`;
+      updateZoomMacroDockClasses();
+
+      const advance = () => {
+        if (zoomMacroRunningKey !== st.key) return;
+        if (st.idx >= st.moves.length) {
+          stopZoomMacroRun();
+          st.done = true;
+          if (zoomMacroStatus) zoomMacroStatus.textContent = `已完成：${m.name}（${st.moves.length}/${st.moves.length}）`;
+          updateZoomMacroDockClasses();
+          return;
+        }
+        if (activeAnim) return;
+        const mv = st.moves[st.idx++];
+        const isLast = st.idx >= st.moves.length;
+        if (zoomMacroStatus) {
+          zoomMacroStatus.textContent = isLast
+            ? `即將完成：${m.name}（${st.idx}/${st.moves.length}）`
+            : `自動執行中：${m.name}（${st.idx}/${st.moves.length}）`;
+        }
+        triggerMove(mv, { recordHistory: true, countAsUser: true });
+        if (isLast) {
+          // 等最後一步動畫跑完後再停下來亮綠燈
+          setTimeout(() => {
+            if (zoomMacroRunningKey === st.key) {
+              stopZoomMacroRun();
+              st.done = true;
+              if (zoomMacroStatus) zoomMacroStatus.textContent = `已完成：${m.name}（${st.moves.length}/${st.moves.length}）`;
+              updateZoomMacroDockClasses();
+            }
+          }, Math.max(180, Math.min(360, getMacroDelayMs())));
+        }
+      };
+
+      advance();
+      zoomMacroTimer = setInterval(advance, Math.max(160, getMacroDelayMs()));
+    }
+
+    function bindZoomMacroButton(btn, m) {
+      let holdTimer = null;
+      let isLongPress = false;
+      let pointerActive = false;
+
+      btn.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      btn.addEventListener("pointerdown", (e) => {
+        if (e.button && e.button !== 0) return;
+        pointerActive = true;
+        isLongPress = false;
+        btn.classList.remove("is-holding");
+        if (holdTimer) clearTimeout(holdTimer);
+        holdTimer = setTimeout(() => {
+          if (!pointerActive) return;
+          isLongPress = true;
+          btn.classList.add("is-holding");
+          if (navigator.vibrate) navigator.vibrate(15);
+          if (zoomMacroStatus) zoomMacroStatus.textContent = `放開即完整執行：${m.name}`;
+        }, 1000);
+      });
+
+      const cancelHold = () => {
+        pointerActive = false;
+        if (holdTimer) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        btn.classList.remove("is-holding");
+      };
+
+      btn.addEventListener("pointerup", () => {
+        const wasActive = pointerActive;
+        const longFlag = isLongPress;
+        cancelHold();
+        isLongPress = false;
+        if (!wasActive) return;
+        if (longFlag) {
+          runZoomMacroFull(m);
+        } else {
+          if (zoomMacroRunningKey) {
+            stopZoomMacroRun();
+            updateZoomMacroDockClasses();
+          }
+          stepZoomMacroOnce(m);
+        }
+      });
+
+      btn.addEventListener("pointercancel", cancelHold);
+      btn.addEventListener("pointerleave", cancelHold);
+    }
+
+    function renderZoomMacroDock() {
+      if (!zoomMacroRow) return;
+      zoomMacroRow.innerHTML = "";
+      const all = [...DEFAULT_MACROS, ...customMacros];
+      if (!all.length) {
+        if (zoomMacroStatus) zoomMacroStatus.textContent = "公式本目前是空的";
+        return;
+      }
+      for (const m of all) {
+        const st = getOrInitZoomMacroState(m);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "zoom-macro-btn";
+        btn.dataset.key = st.key;
+        btn.textContent = getMacroFirstChar(m.name);
+        btn.setAttribute("aria-label", m.name);
+        btn.setAttribute("title", m.name);
+        bindZoomMacroButton(btn, m);
+        zoomMacroRow.appendChild(btn);
+      }
+      updateZoomMacroDockClasses();
+      if (!zoomMacroRunningKey && zoomMacroStatus) {
+        zoomMacroStatus.textContent = "點一下：步進・長按放開：完整跑一次";
+      }
+    }
 
     document.getElementById("closeMacrosBtn").addEventListener("click", () => {
       document.getElementById("macrosModal").classList.add("hidden");
