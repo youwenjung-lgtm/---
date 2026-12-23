@@ -1058,6 +1058,67 @@
         max-width: 300px;
       }
     }
+    .storage-summary {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+    }
+    body.theme-light .storage-summary {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #0f172a;
+    }
+    .storage-bar-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: #1e293b;
+      overflow: hidden;
+    }
+    body.theme-light .storage-bar-track {
+      background: #cbd5e1;
+    }
+    .storage-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #22c55e);
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+    .storage-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.55);
+      font-size: 12px;
+    }
+    body.theme-light .storage-row {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+      color: #0f172a;
+    }
+    .storage-row-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .storage-row-size {
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    body.theme-light .storage-row-size {
+      color: #475569;
+    }
   </style>
 </head>
 <body>
@@ -1163,6 +1224,7 @@
         <button type="button" id="openMacrosBtn" class="pill-toggle">📚 公式本</button>
         <button type="button" id="recordMacroBtn" class="pill-toggle">🔴 錄製公式</button>
         <button type="button" id="openSpecialModesBtn" class="pill-toggle" style="border-color:#f59e0b;">🎮 特別模式</button>
+        <button type="button" id="openStorageBtn" class="pill-toggle">💾 空間</button>
       </div>
       <div class="action-grid-2">
         <button type="button" id="resetViewBtn" class="btn" style="font-size:12px;">🧭 回預設視角</button>
@@ -1353,6 +1415,27 @@
         <button type="button" id="duelRematchBtn" class="btn btn-primary">再戰一局</button>
         <button type="button" id="closeDuelResultBtn" class="btn">返回</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 本機儲存空間檢視與分項清除彈窗 -->
+  <div id="storageModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:400px; max-height:90dvh; overflow-y:auto;">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <h3 style="margin:0; font-size:16px;">💾 本機儲存空間</h3>
+        <button type="button" id="closeStorageBtn" class="btn" style="padding:4px 9px;">✕</button>
+      </div>
+      <div class="storage-summary">
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+          <span>總使用量</span>
+          <strong id="storageTotalText">0 KB / 約 5 MB</strong>
+        </div>
+        <div class="storage-bar-track">
+          <div id="storageBarFill" class="storage-bar-fill" style="width:0%;"></div>
+        </div>
+        <span style="font-size:11px; color:#94a3b8;">iPhone 瀏覽器給單一網站的本機上限約為 5 MB（5,120 KB）。可分項清除，不會互相影響。</span>
+      </div>
+      <div id="storageRows" style="display:flex; flex-direction:column; gap:8px;"></div>
     </div>
   </div>
 
@@ -5325,6 +5408,174 @@
         }
         const mainUndo = document.getElementById("undoBtn");
         if (mainUndo) mainUndo.click();
+      });
+    }
+
+    // === 本機儲存空間檢視與分項清除 ===
+    function measureKeyBytes(k) {
+      try {
+        const v = localStorage.getItem(k);
+        if (v === null) return 0;
+        return (k.length + v.length) * 2;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    function formatKB(bytes) {
+      const kb = bytes / 1024;
+      if (kb <= 0) return "0 KB";
+      if (kb < 1) return kb.toFixed(2) + " KB";
+      if (kb < 100) return kb.toFixed(1) + " KB";
+      return Math.round(kb) + " KB";
+    }
+
+    function getStorageCategories() {
+      const slotKeys = [];
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith("vangogh_cube_slot_")) slotKeys.push(k);
+        }
+      } catch (e) {}
+      return [
+        {
+          id: "photos",
+          title: "🖼 自訂照片",
+          desc: "你替換過的魔方六面照片",
+          keys: [STORAGE_PHOTOS_KEY],
+          confirmMsg: "確定清除所有自訂照片並恢復成預設梵谷畫作嗎？",
+          onAfterClear: () => {
+            if (typeof resetPhotosToDefault === "function") {
+              resetPhotosToDefault();
+            } else {
+              for (const k of Object.keys(customPhotos || {})) delete customPhotos[k];
+              if (typeof buildFaceTextures === "function") buildFaceTextures();
+              drawCube();
+            }
+            showToast("已清除自訂照片並恢復預設圖");
+          }
+        },
+        {
+          id: "slots",
+          title: "🧩 存檔槽與目前盤面",
+          desc: "槽 1／2／3 與當前轉動狀態",
+          keys: [STORAGE_STATE_KEY, STORAGE_ACTIVE_SLOT_KEY, ...slotKeys],
+          confirmMsg: "確定清除所有存檔槽與盤面紀錄嗎？（公式與最佳紀錄會保留）",
+          onAfterClear: () => {
+            showToast("已清除存檔槽與盤面紀錄");
+          }
+        },
+        {
+          id: "macros",
+          title: "📚 自訂公式與排序",
+          desc: "自己存的公式與自訂顯示順序",
+          keys: [STORAGE_MACROS_KEY, STORAGE_MACRO_ORDER_KEY],
+          confirmMsg: "確定清除所有自訂公式與排序嗎？（建議先備份到備忘錄）",
+          onAfterClear: () => {
+            customMacros = [];
+            macroOrder = [];
+            if (typeof renderMacroList === "function") renderMacroList();
+            if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
+            showToast("已清除自訂公式與排序");
+          }
+        },
+        {
+          id: "records",
+          title: "🏆 最佳紀錄與關卡",
+          desc: "各階最佳時間、步數與挑戰進度",
+          keys: [STORAGE_RECORDS_KEY, STORAGE_CHALLENGE_KEY],
+          confirmMsg: "確定清除所有最佳紀錄與挑戰關卡進度嗎？",
+          onAfterClear: () => {
+            records = {};
+            if (typeof challengeStage !== "undefined") challengeStage = 1;
+            if (typeof updateStatusUI === "function") updateStatusUI();
+            showToast("已清除最佳紀錄與關卡進度");
+          }
+        },
+        {
+          id: "prefs",
+          title: "⚙️ 尺寸與偏好設定",
+          desc: "預設階數、主題、材質與音效設定",
+          keys: [STORAGE_SIZE_KEY, STORAGE_PREFS_KEY],
+          confirmMsg: "確定清除尺寸與偏好設定嗎？（下次重開會恢復預設）",
+          onAfterClear: () => {
+            showToast("已清除尺寸與偏好設定");
+          }
+        }
+      ];
+    }
+
+    function renderStorageModal() {
+      const rowsEl = document.getElementById("storageRows");
+      const totalEl = document.getElementById("storageTotalText");
+      const fillEl = document.getElementById("storageBarFill");
+      if (!rowsEl || !totalEl || !fillEl) return;
+
+      const cats = getStorageCategories();
+      let grandBytes = 0;
+      rowsEl.innerHTML = "";
+
+      for (const cat of cats) {
+        const bytes = cat.keys.reduce((sum, k) => sum + measureKeyBytes(k), 0);
+        grandBytes += bytes;
+
+        const row = document.createElement("div");
+        row.className = "storage-row";
+
+        const meta = document.createElement("div");
+        meta.className = "storage-row-meta";
+        const title = document.createElement("strong");
+        title.textContent = cat.title;
+        const sizeTxt = document.createElement("span");
+        sizeTxt.className = "storage-row-size";
+        sizeTxt.textContent = `${formatKB(bytes)}・${cat.desc}`;
+        meta.appendChild(title);
+        meta.appendChild(sizeTxt);
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn";
+        btn.style.padding = "5px 10px";
+        btn.style.fontSize = "11px";
+        btn.textContent = "清除";
+        btn.disabled = bytes === 0;
+        btn.style.opacity = bytes === 0 ? "0.35" : "1";
+        btn.addEventListener("click", () => {
+          if (bytes === 0) return;
+          if (!confirm(cat.confirmMsg)) return;
+          try {
+            for (const k of cat.keys) localStorage.removeItem(k);
+          } catch (e) {}
+          if (cat.onAfterClear) cat.onAfterClear();
+          renderStorageModal();
+        });
+
+        row.appendChild(meta);
+        row.appendChild(btn);
+        rowsEl.appendChild(row);
+      }
+
+      const maxBytes = 5 * 1024 * 1024;
+      const pct = Math.min(100, (grandBytes / maxBytes) * 100);
+      totalEl.textContent = `${formatKB(grandBytes)} / 約 5 MB（${pct < 0.1 && grandBytes > 0 ? "<0.1" : pct.toFixed(1)}%）`;
+      fillEl.style.width = `${grandBytes > 0 ? Math.max(1.5, pct) : 0}%`;
+    }
+
+    const openStorageBtn = document.getElementById("openStorageBtn");
+    const closeStorageBtn = document.getElementById("closeStorageBtn");
+    const storageModal = document.getElementById("storageModal");
+    if (openStorageBtn && storageModal) {
+      openStorageBtn.addEventListener("click", () => {
+        renderStorageModal();
+        storageModal.classList.remove("hidden");
+        document.body.classList.add("modal-open");
+      });
+    }
+    if (closeStorageBtn && storageModal) {
+      closeStorageBtn.addEventListener("click", () => {
+        storageModal.classList.add("hidden");
+        document.body.classList.remove("modal-open");
       });
     }
 
