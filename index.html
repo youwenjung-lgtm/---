@@ -265,7 +265,55 @@
     .zoom-macro-row::-webkit-scrollbar {
       display: none;
     }
+    .zoom-reset-view {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      left: max(16px, env(safe-area-inset-left));
+      z-index: 95;
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(148, 163, 184, 0.45);
+      background: rgba(15, 23, 42, 0.72);
+      color: #f8fafc;
+      font-size: 20px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .zoom-reset-view:active {
+      transform: scale(0.92);
+    }
+    .zoom-reset-view.hidden {
+      display: none !important;
+    }
+    .zoom-macro-badge {
+      position: absolute;
+      right: 3px;
+      bottom: 2px;
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 1;
+      padding: 1px 3px;
+      border-radius: 4px;
+      background: rgba(15, 23, 42, 0.72);
+      color: #cbd5e1;
+      pointer-events: none;
+    }
+    .zoom-macro-btn.is-progress .zoom-macro-badge {
+      background: rgba(15, 23, 42, 0.85);
+      color: #fef08a;
+    }
+    .zoom-macro-btn.is-done .zoom-macro-badge {
+      background: rgba(5, 46, 22, 0.82);
+      color: #bbf7d0;
+    }
     .zoom-macro-btn {
+      position: relative;
       flex: 0 0 auto;
       min-width: 58px;
       height: 48px;
@@ -1225,6 +1273,7 @@
         <button type="button" id="recordMacroBtn" class="pill-toggle">🔴 錄製公式</button>
         <button type="button" id="openSpecialModesBtn" class="pill-toggle" style="border-color:#f59e0b;">🎮 特別模式</button>
         <button type="button" id="openStorageBtn" class="pill-toggle">💾 空間</button>
+        <button type="button" id="zoomEcoToggleBtn" class="pill-toggle">🔋 畫質 520</button>
       </div>
       <div class="action-grid-2">
         <button type="button" id="resetViewBtn" class="btn" style="font-size:12px;">🧭 回預設視角</button>
@@ -1479,6 +1528,7 @@
     </div>
   </div>
 
+  <button type="button" id="zoomResetViewBtn" class="zoom-reset-view hidden" aria-label="回預設視角" title="回預設視角">🧭</button>
   <button type="button" id="zoomExitXBtn" class="zoom-exit-x hidden" aria-label="退出放大">✕</button>
   <div id="zoomMacroDock" class="zoom-macro-dock hidden" aria-label="放大模式公式列">
     <div id="zoomMacroStatus" class="zoom-macro-status">點一下：步進・長按放開：完整跑一次</div>
@@ -3555,13 +3605,44 @@
     const stageCard = document.getElementById("stageCard");
     const zoomToggleBtn = document.getElementById("zoomToggleBtn");
     const zoomExitXBtn = document.getElementById("zoomExitXBtn");
+    const zoomResetViewBtn = document.getElementById("zoomResetViewBtn");
+    if (zoomResetViewBtn) {
+      zoomResetViewBtn.addEventListener("click", () => {
+        cubeZoom = 1.0;
+        animateViewSnap([...BASE_TILT]);
+      });
+    }
+    const zoomEcoToggleBtn = document.getElementById("zoomEcoToggleBtn");
+    function updateZoomEcoBtnUI() {
+      if (!zoomEcoToggleBtn) return;
+      const eco = !!(prefs && prefs.zoomEcoCanvas);
+      zoomEcoToggleBtn.textContent = eco ? "🔋 省電 420" : "🔋 畫質 520";
+      zoomEcoToggleBtn.classList.toggle("active", eco);
+    }
+    if (zoomEcoToggleBtn) {
+      updateZoomEcoBtnUI();
+      zoomEcoToggleBtn.addEventListener("click", () => {
+        prefs.zoomEcoCanvas = !prefs.zoomEcoCanvas;
+        savePrefs();
+        updateZoomEcoBtnUI();
+        if (stageCard.classList.contains("zoom-mode")) {
+          const res = prefs.zoomEcoCanvas ? 420 : 520;
+          cubeCanvas.width = res;
+          cubeCanvas.height = res;
+          drawCube();
+        }
+        showToast(prefs.zoomEcoCanvas ? "放大模式已切換為省電畫布（420px）" : "放大模式已切換為高畫質畫布（520px）");
+      });
+    }
+
     function setZoomMode(zoomed) {
       stageCard.classList.toggle("zoom-mode", zoomed);
       zoomExitXBtn.classList.toggle("hidden", !zoomed);
+      if (zoomResetViewBtn) zoomResetViewBtn.classList.toggle("hidden", !zoomed);
       const dock = document.getElementById("zoomMacroDock");
       if (dock) dock.classList.toggle("hidden", !zoomed);
       zoomToggleBtn.textContent = zoomed ? "✕ 退出放大" : "🔍 放大解題";
-      const targetRes = zoomed ? 520 : 320;
+      const targetRes = zoomed ? ((prefs && prefs.zoomEcoCanvas) ? 420 : 520) : 320;
       cubeCanvas.width = targetRes;
       cubeCanvas.height = targetRes;
       if (zoomed) {
@@ -4785,7 +4866,38 @@
       return fallback ? { moves: fallback, isFixedWorld: true } : null;
     }
 
-    let macroTimerId = null;
+    function invertMacroSeq(seqStr) {
+      const cleaned = (seqStr || "").replace(/[’‘]/g, "'").replace(/[，,]/g, " ").trim();
+      if (!cleaned) return "";
+      const parts = cleaned.split(/\s+/).filter(Boolean).reverse();
+      return parts.map((tok) => {
+        const zh = tok.match(/^([直橫前])(\d+)(\+|-|\(180°\)|180°|2)$/);
+        if (zh) {
+          const op = zh[3] === "+" ? "-" : (zh[3] === "-" ? "+" : zh[3]);
+          return `${zh[1]}${zh[2]}${op}`;
+        }
+        const std = tok.match(/^([UDRLFBudrlfb])(['2]?)$/);
+        if (std) {
+          const b = std[1].toUpperCase();
+          const mod = std[2] === "'" ? "" : (std[2] === "2" ? "2" : "'");
+          return `${b}${mod}`;
+        }
+        return tok;
+      }).join(" ");
+    }
+
+    function countMacroExpandedSteps(seqStr) {
+      const cleaned = (seqStr || "").replace(/[’‘]/g, "'").replace(/[，,]/g, " ").trim();
+      if (!cleaned) return 0;
+      let total = 0;
+      for (const tok of cleaned.split(/\s+/)) {
+        if (/(\(180°\)|180°|2)$/.test(tok)) total += 2;
+        else if (tok) total += 1;
+      }
+      return total;
+    }
+
+        let macroTimerId = null;
     function runMacroSequence(seqStr, name) {
       const res = resolveUnifiedMacroMoves(seqStr);
       if (!res) { showToast("公式格式有誤（支援 直/橫/前 或 U D R L F B）"); return; }
@@ -4866,6 +4978,16 @@
         pinBtn.title = "釘選到主頁方便步進或執行";
         pinBtn.addEventListener("click", () => loadMacroToMainBar(m.seq, m.name));
         acts.appendChild(pinBtn);
+
+        const invBtn = document.createElement("button");
+        invBtn.type = "button";
+        invBtn.className = "btn";
+        invBtn.style.padding = "5px 7px";
+        invBtn.style.fontSize = "11px";
+        invBtn.textContent = "⇄";
+        invBtn.title = "逆向執行此公式";
+        invBtn.addEventListener("click", () => runMacroSequence(invertMacroSeq(m.seq), `${m.name}（逆向）`));
+        acts.appendChild(invBtn);
 
         const moveOrder = (delta) => {
           const keys = all.map(getMacroKey);
@@ -5314,14 +5436,25 @@
       btns.forEach((btn) => {
         const key = btn.dataset.key;
         const st = zoomMacroStates.get(key);
+        const badge = btn.querySelector(".zoom-macro-badge");
+        const fallbackTotal = btn.dataset.totalSteps || "";
         btn.classList.remove("is-progress", "is-done");
-        if (!st) return;
+        if (!st) {
+          if (badge) badge.textContent = fallbackTotal;
+          return;
+        }
+        const total = (st.moves && st.moves.length) ? st.moves.length : (parseInt(fallbackTotal, 10) || 0);
         if (zoomMacroRunningKey === key) {
           btn.classList.add("is-progress");
+          if (badge) badge.textContent = total > 0 ? `${st.idx}/${total}` : fallbackTotal;
         } else if (st.done) {
           btn.classList.add("is-done");
+          if (badge) badge.textContent = "✓";
         } else if (st.idx > 0 && st.moves && st.idx < st.moves.length) {
           btn.classList.add("is-progress");
+          if (badge) badge.textContent = `${st.idx}/${total}`;
+        } else {
+          if (badge) badge.textContent = fallbackTotal;
         }
       });
     }
@@ -5526,6 +5659,11 @@
         btn.className = "zoom-macro-btn";
         btn.dataset.key = st.key;
         btn.textContent = getMacroFirstChar(m.name);
+        const badge = document.createElement("span");
+        badge.className = "zoom-macro-badge";
+        badge.textContent = String(countMacroExpandedSteps(m.seq));
+        btn.dataset.totalSteps = String(countMacroExpandedSteps(m.seq));
+        btn.appendChild(badge);
         btn.setAttribute("aria-label", m.name);
         btn.setAttribute("title", m.name);
         bindZoomMacroButton(btn, m);
@@ -5763,8 +5901,11 @@
     });
 
     function formatMacrosBackupText() {
-      if (customMacros.length === 0) return "";
-      return customMacros.map((m) => `${m.name} | ${m.seq}`).join("\n");
+      const ordered = getOrderedAllMacros();
+      const orderTokens = ordered.map((m) => m.builtin ? `builtin:${m.name}` : `custom:${encodeURIComponent(m.name)}`);
+      const lines = [`#ORDER:${orderTokens.join(",")}`];
+      for (const m of customMacros) lines.push(`${m.name} | ${m.seq}`);
+      return lines.join("\n");
     }
 
     function parseMacrosBackupText(raw) {
@@ -5785,8 +5926,8 @@
 
     const macroBackupText = document.getElementById("macroBackupText");
     document.getElementById("exportMacrosBtn").addEventListener("click", async () => {
-      if (customMacros.length === 0) {
-        showToast("目前還沒有自訂公式可以備份");
+      if (customMacros.length === 0 && macroOrder.length === 0) {
+        showToast("目前還沒有自訂公式或自訂順序可以備份");
         return;
       }
       const out = formatMacrosBackupText();
@@ -5812,8 +5953,10 @@
         showToast("請把備忘錄存的公式貼進文字框，再按一次「匯入備份文字」");
         return;
       }
-      const items = parseMacrosBackupText(macroBackupText.value);
-      if (items.length === 0) {
+      const rawVal = macroBackupText.value || "";
+      const orderLine = rawVal.split(/\r?\n/).map((s) => s.trim()).find((s) => s.startsWith("#ORDER:"));
+      const items = parseMacrosBackupText(rawVal);
+      if (items.length === 0 && !orderLine) {
         showToast("找不到有效公式，請用「名稱 | 步驟」一行一組格式");
         return;
       }
@@ -5831,11 +5974,32 @@
         }
         added++;
       }
+      let restoredOrder = false;
+      if (orderLine) {
+        const tokens = orderLine.slice(7).split(",").map((t) => t.trim()).filter(Boolean);
+        const nextOrder = [];
+        for (const tok of tokens) {
+          if (tok.startsWith("builtin:")) {
+            nextOrder.push(tok);
+          } else if (tok.startsWith("custom:")) {
+            const cname = decodeURIComponent(tok.slice(7));
+            const match = customMacros.find((m) => m.name === cname);
+            if (match) nextOrder.push(getMacroKey(match));
+          }
+        }
+        if (nextOrder.length > 0) {
+          macroOrder = nextOrder;
+          restoredOrder = true;
+        }
+      }
       saveCustomMacros();
       saveMacroOrder();
       renderMacroList();
       if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
-      showToast(added > 0 ? `已匯入 ${added} 組自訂公式！` : "這些公式都已經在清單裡了");
+      if (added > 0 && restoredOrder) showToast(`已匯入 ${added} 組公式並還原排列順序！`);
+      else if (added > 0) showToast(`已匯入 ${added} 組自訂公式！`);
+      else if (restoredOrder) showToast("已還原公式排列順序！");
+      else showToast("這些公式都已經在清單裡了");
     });
 
     document.getElementById("saveSlotsBar").addEventListener("click", (e) => {
