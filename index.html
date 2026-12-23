@@ -214,7 +214,16 @@
       min-height: 15px;
       line-height: 15px;
     }
+    .zoom-dock-body {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
     .zoom-macro-row {
+      flex: 1;
+      min-width: 0;
       display: flex;
       flex-direction: row;
       flex-wrap: nowrap;
@@ -227,6 +236,31 @@
       overscroll-behavior-x: contain;
       padding: 2px 4px;
       scrollbar-width: none;
+    }
+    .zoom-undo-btn {
+      flex: 0 0 auto;
+      width: 52px;
+      height: 48px;
+      border-radius: 14px;
+      border: 1.5px solid #475569;
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 20px;
+      font-weight: 800;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .zoom-undo-btn:active {
+      transform: scale(0.92);
+      background: #334155;
     }
     .zoom-macro-row::-webkit-scrollbar {
       display: none;
@@ -247,7 +281,7 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      touch-action: manipulation;
+      touch-action: pan-x;
       user-select: none;
       -webkit-user-select: none;
       -webkit-touch-callout: none;
@@ -1365,7 +1399,10 @@
   <button type="button" id="zoomExitXBtn" class="zoom-exit-x hidden" aria-label="退出放大">✕</button>
   <div id="zoomMacroDock" class="zoom-macro-dock hidden" aria-label="放大模式公式列">
     <div id="zoomMacroStatus" class="zoom-macro-status">點一下：步進・長按放開：完整跑一次</div>
-    <div id="zoomMacroRow" class="zoom-macro-row"></div>
+    <div class="zoom-dock-body">
+      <div id="zoomMacroRow" class="zoom-macro-row"></div>
+      <button type="button" id="zoomUndoBtn" class="zoom-undo-btn" aria-label="退回一步" title="退回一步">↩</button>
+    </div>
   </div>
   <button type="button" id="exitShowcaseBtn" class="showcase-overlay-btn hidden">✕ 結束動態展示</button>
   <canvas id="confettiCanvas" class="confetti-canvas hidden"></canvas>
@@ -2693,7 +2730,7 @@
     function triggerMove(move, options = {}) {
       if (activeAnim) return;
       if (activeSpecialMode === "challenge" && challengeFailed && options.countAsUser) return;
-      const { recordHistory = true, countAsUser = true, onDone = null } = options;
+      const { recordHistory = true, countAsUser = true, isUndo = false, onDone = null } = options;
       playClickSound();
       if (countAsUser) startSolveTimerIfNeeded();
       const targetAngle = move.dir * (Math.PI / 2);
@@ -2729,21 +2766,23 @@
             stopSolver();
             blindCovered = false;
             if (blindTimerId) { clearInterval(blindTimerId); blindTimerId = null; }
-            playWinSound();
-            launchConfetti();
             drawCube();
-            if (activeSpecialMode === "duel") {
-              handleDuelSolved();
-            } else if (activeSpecialMode === "challenge") {
-              handleChallengeSolved();
-            } else {
-              if (activeSpecialMode === "blind") {
-                showToast("🎉 神記憶！盲解成功並揭曉全圖！");
-                exitSpecialMode();
+            if (!isUndo) {
+              playWinSound();
+              launchConfetti();
+              if (activeSpecialMode === "duel") {
+                handleDuelSolved();
+              } else if (activeSpecialMode === "challenge") {
+                handleChallengeSolved();
               } else {
-                showToast("🎉 太棒了！六面已完全還原！");
+                if (activeSpecialMode === "blind") {
+                  showToast("🎉 神記憶！盲解成功並揭曉全圖！");
+                  exitSpecialMode();
+                } else {
+                  showToast("🎉 太棒了！六面已完全還原！");
+                }
+                recordSolveIfEligible();
               }
-              recordSolveIfEligible();
             }
           }
           if (onDone) onDone();
@@ -3188,6 +3227,7 @@
       triggerMove(move, {
         recordHistory: true,
         countAsUser: false,
+        isUndo: true,
         fast: true,
         onDone: () => {
           if (solverIndex < solverQueue.length) {
@@ -3297,7 +3337,7 @@
         loadedMacro.idx -= 1;
         renderActiveMacroBar();
       }
-      triggerMove({ axis: last.axis, layer: last.layer, dir: -last.dir }, { recordHistory: false, countAsUser: false });
+      triggerMove({ axis: last.axis, layer: last.layer, dir: -last.dir }, { recordHistory: false, countAsUser: false, isUndo: true });
     });
 
     const stageCard = document.getElementById("stageCard");
@@ -5110,21 +5150,48 @@
       zoomMacroTimer = setInterval(advance, Math.max(160, getMacroDelayMs()));
     }
 
+    let zoomDockScrollCancelAt = 0;
+    let zoomDockCancelFn = null;
+    if (zoomMacroRow) {
+      zoomMacroRow.addEventListener("scroll", () => {
+        zoomDockScrollCancelAt = Date.now();
+        if (typeof zoomDockCancelFn === "function") zoomDockCancelFn();
+      }, { passive: true });
+    }
+
     function bindZoomMacroButton(btn, m) {
       let holdTimer = null;
       let isLongPress = false;
       let pointerActive = false;
+      let moved = false;
+      let startX = 0;
+      let startY = 0;
 
       btn.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      const cancelHold = () => {
+        pointerActive = false;
+        moved = true;
+        if (holdTimer) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        btn.classList.remove("is-holding");
+        if (zoomDockCancelFn === cancelHold) zoomDockCancelFn = null;
+      };
 
       btn.addEventListener("pointerdown", (e) => {
         if (e.button && e.button !== 0) return;
         pointerActive = true;
+        moved = false;
         isLongPress = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        zoomDockCancelFn = cancelHold;
         btn.classList.remove("is-holding");
         if (holdTimer) clearTimeout(holdTimer);
         holdTimer = setTimeout(() => {
-          if (!pointerActive) return;
+          if (!pointerActive || moved) return;
           isLongPress = true;
           btn.classList.add("is-holding");
           if (navigator.vibrate) navigator.vibrate(15);
@@ -5132,21 +5199,21 @@
         }, 1000);
       });
 
-      const cancelHold = () => {
-        pointerActive = false;
-        if (holdTimer) {
-          clearTimeout(holdTimer);
-          holdTimer = null;
+      btn.addEventListener("pointermove", (e) => {
+        if (!pointerActive) return;
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) {
+          cancelHold();
         }
-        btn.classList.remove("is-holding");
-      };
+      });
 
-      btn.addEventListener("pointerup", () => {
+      btn.addEventListener("pointerup", (e) => {
         const wasActive = pointerActive;
+        const wasMoved = moved || Math.hypot(e.clientX - startX, e.clientY - startY) > 8;
+        const justScrolled = (Date.now() - zoomDockScrollCancelAt) < 180;
         const longFlag = isLongPress;
         cancelHold();
         isLongPress = false;
-        if (!wasActive) return;
+        if (!wasActive || wasMoved || justScrolled) return;
         if (longFlag) {
           runZoomMacroFull(m);
         } else {
@@ -5186,6 +5253,18 @@
       if (!zoomMacroRunningKey && zoomMacroStatus) {
         zoomMacroStatus.textContent = "點一下：步進・長按放開：完整跑一次";
       }
+    }
+
+    const zoomUndoBtn = document.getElementById("zoomUndoBtn");
+    if (zoomUndoBtn) {
+      zoomUndoBtn.addEventListener("click", () => {
+        if (zoomMacroRunningKey) {
+          stopZoomMacroRun();
+          updateZoomMacroDockClasses();
+        }
+        const mainUndo = document.getElementById("undoBtn");
+        if (mainUndo) mainUndo.click();
+      });
     }
 
     document.getElementById("closeMacrosBtn").addEventListener("click", () => {
