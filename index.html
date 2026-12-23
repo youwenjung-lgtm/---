@@ -3188,7 +3188,7 @@
         return;
       }
 
-      if (!stickerDragDone && !activeAnim) {
+      if (!stickerDragDone && !activeAnim && !(activeSpecialMode === "challenge" && challengeFailed)) {
         const dx = e.clientX - downStartX;
         const dy = e.clientY - downStartY;
         const dist = Math.hypot(dx, dy);
@@ -4638,7 +4638,7 @@
       return m.id ? String(m.id) : `builtin:${m.name}`;
     }
     function getOrderedAllMacros() {
-      const combined = [...DEFAULT_MACROS, ...customMacros];
+      const combined = [...customMacros, ...DEFAULT_MACROS];
       const byKey = new Map();
       for (const m of combined) byKey.set(getMacroKey(m), m);
       const out = [];
@@ -5601,6 +5601,16 @@
           keys: [STORAGE_STATE_KEY, STORAGE_ACTIVE_SLOT_KEY, ...slotKeys],
           confirmMsg: "確定清除所有存檔槽與盤面紀錄嗎？（公式與最佳紀錄會保留）",
           onAfterClear: () => {
+            moveHistory = [];
+            userMoveCount = 0;
+            solveEligible = false;
+            lastScrambleSeq = "";
+            if (typeof resetSolveTimer === "function") resetSolveTimer();
+            if (typeof initSolvedCube === "function") initSolvedCube(cubeSize);
+            if (typeof activeSlot !== "undefined") activeSlot = 0;
+            if (typeof renderSaveSlotsUI === "function") renderSaveSlotsUI();
+            if (typeof updateStatusUI === "function") updateStatusUI();
+            drawCube();
             showToast("已清除存檔槽與盤面紀錄");
           }
         },
@@ -5700,6 +5710,17 @@
       fillEl.style.width = `${grandBytes > 0 ? Math.max(1.5, pct) : 0}%`;
     }
 
+    // 全域彈窗捲動鎖：確保所有彈窗開啟時底層主頁都不會被滑動帶跑
+    function syncBodyModalLock() {
+      const anyOpen = !!document.querySelector(".modal-backdrop:not(.hidden)");
+      document.body.classList.toggle("modal-open", anyOpen);
+    }
+    const modalObserver = new MutationObserver(syncBodyModalLock);
+    document.querySelectorAll(".modal-backdrop").forEach((el) => {
+      modalObserver.observe(el, { attributes: true, attributeFilter: ["class"] });
+    });
+    syncBodyModalLock();
+
     const openStorageBtn = document.getElementById("openStorageBtn");
     const closeStorageBtn = document.getElementById("closeStorageBtn");
     const storageModal = document.getElementById("storageModal");
@@ -5729,8 +5750,12 @@
         showToast("請輸入有效步驟（例：直3+ 橫4- 或 R U R' U'）");
         return;
       }
-      customMacros.push({ id: "c_" + Date.now(), name, seq, builtin: false });
+      const newMacro = { id: "c_" + Date.now(), name, seq, builtin: false };
+      customMacros.push(newMacro);
+      macroOrder = [getMacroKey(newMacro), ...macroOrder.filter((k) => k !== getMacroKey(newMacro))];
       saveCustomMacros();
+      saveMacroOrder();
+      if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
       document.getElementById("macroNameInput").value = "";
       document.getElementById("macroSeqInput").value = "";
       renderMacroList();
@@ -5796,11 +5821,20 @@
       for (const it of items) {
         const dup = customMacros.some((m) => m.name === it.name && m.seq === it.seq);
         if (dup) continue;
-        customMacros.push({ id: "c_" + Date.now() + "_" + added, name: it.name, seq: it.seq, builtin: false });
+        const impMacro = { id: "c_" + Date.now() + "_" + added, name: it.name, seq: it.seq, builtin: false };
+        customMacros.push(impMacro);
+        const firstDefaultIdx = macroOrder.findIndex((k) => k.startsWith("builtin:"));
+        if (firstDefaultIdx >= 0) {
+          macroOrder.splice(firstDefaultIdx, 0, getMacroKey(impMacro));
+        } else {
+          macroOrder.unshift(getMacroKey(impMacro));
+        }
         added++;
       }
       saveCustomMacros();
+      saveMacroOrder();
       renderMacroList();
+      if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
       showToast(added > 0 ? `已匯入 ${added} 組自訂公式！` : "這些公式都已經在清單裡了");
     });
 
