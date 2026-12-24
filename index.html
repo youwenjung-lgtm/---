@@ -1430,10 +1430,7 @@
       <div id="editorNet" class="editor-net"></div>
       <div id="editorError" class="editor-error hidden"></div>
       <button type="button" id="editorRotateBtn" class="btn btn-primary" style="width:100%; font-size:12px;" disabled>↻ 旋轉選取格 90°</button>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <button type="button" id="editorLoadCurrentBtn" class="btn" style="font-size:12px;">📋 帶入目前狀態</button>
-        <button type="button" id="editorResetBtn" class="btn" style="font-size:12px;">✨ 恢復完整六面</button>
-      </div>
+      <button type="button" id="editorResetBtn" class="btn" style="width:100%; font-size:12px;">✨ 恢復完整六面</button>
       <button type="button" id="editorApplySolveBtn" class="btn btn-gold" style="width:100%;">💡 套用並產生解法</button>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <button type="button" id="editorExportBtn" class="btn" style="font-size:12px;">📤 複製狀態文字</button>
@@ -4650,6 +4647,7 @@
 
     document.getElementById("editorExportBtn").addEventListener("click", async () => {
       const out = formatEditorExportText();
+      try { localStorage.setItem("vangogh_cube_last_export_v1", out); } catch (e) {}
       editorExportText.value = out;
       editorExportWrap.classList.remove("hidden");
       try {
@@ -4698,32 +4696,70 @@
       return { n, tiles };
     }
 
-    document.getElementById("editorImportBtn").addEventListener("click", () => {
-      if (editorExportWrap.classList.contains("hidden")) {
-        editorExportText.readOnly = false;
-        editorExportText.value = "";
-        editorExportText.placeholder = "貼上之前存的 [梵谷魔方 4x4] 狀態文字，再按一次「📥 匯入狀態文字」";
-        editorExportWrap.classList.remove("hidden");
-        editorExportText.focus();
-        showToast("請貼上狀態文字，再按一次「📥 匯入狀態文字」");
-        return;
-      }
+    document.getElementById("editorImportBtn").addEventListener("click", async () => {
+      const applyParsed = (parsed, fromClip) => {
+        editorSize = parsed.n;
+        editorTiles = parsed.tiles;
+        selectedEditorIdx = null;
+        editorError.classList.add("hidden");
+        if (cubeSize !== parsed.n) {
+          sizeSelect.value = String(parsed.n);
+        }
+        updateEditorHeaderUI();
+        renderManualEditor();
+        showToast(fromClip
+          ? `已從剪貼簿匯入 ${parsed.n}×${parsed.n} 狀態！按下方「套用」即可開始`
+          : `已載入 ${parsed.n}×${parsed.n} 儲存情境！按下方「套用」就能開始重解`);
+      };
+
       editorExportText.readOnly = false;
-      const parsed = parseEditorExportText(editorExportText.value);
-      if (!parsed) {
+      // 1. 先嘗試直接從剪貼簿讀取，若格式正確就自動貼進框框並直接匯入
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          const clipText = await navigator.clipboard.readText();
+          if (clipText && clipText.trim()) {
+            const clipParsed = parseEditorExportText(clipText);
+            if (clipParsed) {
+              editorExportText.value = clipText;
+              editorExportWrap.classList.remove("hidden");
+              applyParsed(clipParsed, true);
+              return;
+            }
+          }
+        }
+      } catch (e) {}
+
+      // 2. 若文字框已展開且有手動貼上內容，優先匯入框內文字
+      const curText = (editorExportText.value || "").trim();
+      if (!editorExportWrap.classList.contains("hidden") && curText) {
+        const boxParsed = parseEditorExportText(curText);
+        if (boxParsed) {
+          applyParsed(boxParsed, false);
+          return;
+        }
         showToast("格式無法辨識，請確認完整貼上 [梵谷魔方 NxN] 與六面資料");
         return;
       }
-      editorSize = parsed.n;
-      editorTiles = parsed.tiles;
-      selectedEditorIdx = null;
-      editorError.classList.add("hidden");
-      if (cubeSize !== parsed.n) {
-        sizeSelect.value = String(parsed.n);
-      }
-      updateEditorHeaderUI();
-      renderManualEditor();
-      showToast(`已載入 ${parsed.n}×${parsed.n} 儲存情境！按下方「套用」就能開始重解`);
+
+      // 3. 預覽環境若擋住讀取系統剪貼簿，改讀 App 內建最近一次複製的盤面文字
+      try {
+        const cached = localStorage.getItem("vangogh_cube_last_export_v1") || "";
+        if (cached.trim()) {
+          const cachedParsed = parseEditorExportText(cached);
+          if (cachedParsed) {
+            editorExportText.value = cached;
+            editorExportWrap.classList.remove("hidden");
+            applyParsed(cachedParsed, true);
+            return;
+          }
+        }
+      } catch (e) {}
+
+      // 4. 都沒有時，展開可編輯文字框讓使用者手動貼上
+      editorExportText.placeholder = "貼上之前存的 [梵谷魔方 4x4] 狀態文字，再按一次「📥 匯入狀態文字」";
+      editorExportWrap.classList.remove("hidden");
+      editorExportText.focus();
+      showToast("請在框內貼上狀態文字，再按一次「📥 匯入狀態文字」");
     });
 
     document.getElementById("closeManualEditorBtn").addEventListener("click", () => {
@@ -4733,14 +4769,6 @@
       if (selectedEditorIdx === null) return;
       const t = editorTiles[selectedEditorIdx];
       t.rot = ((t.rot || 0) + 1) % 4;
-      renderManualEditor();
-    });
-    document.getElementById("editorLoadCurrentBtn").addEventListener("click", () => {
-      editorSize = cubeSize;
-      editorTiles = extractTileObjsFromCube(editorSize);
-      selectedEditorIdx = null;
-      editorError.classList.add("hidden");
-      updateEditorHeaderUI();
       renderManualEditor();
     });
     document.getElementById("editorResetBtn").addEventListener("click", () => {
@@ -6417,6 +6445,7 @@
           showToast("目前無法產生盤面文字");
           return;
         }
+        try { localStorage.setItem("vangogh_cube_last_export_v1", out); } catch (e) {}
         const finishCopied = () => {
           if (slotCopyModal) slotCopyModal.classList.add("hidden");
           showToast("已複製剪貼簿");
