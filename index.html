@@ -7560,7 +7560,9 @@
         video.load();
         video.playbackRate = currentSpeed;
         apply3dMode(mode3d, false);
-        if (autoPlay && !overlay.classList.contains("hidden")) {
+        if (autoPlay && !overlay.classList.contains("hidden") && !isAppBackgrounded && !document.hidden) {
+          video.muted = savedMuteBeforeBg;
+          muteBtn.textContent = video.muted ? "🔇" : "🔊";
           video.play().catch(() => {});
         }
         renderPlaylist();
@@ -7589,7 +7591,25 @@
         return (currentIndex - 1 + tracks.length) % tracks.length;
       }
 
+      let isAppBackgrounded = false;
+      let savedMuteBeforeBg = false;
+
+      function hardStopVideoAudio() {
+        try {
+          if (!video.muted) savedMuteBeforeBg = false;
+          video.muted = true;
+          video.pause();
+          if ("mediaSession" in navigator) {
+            try { navigator.mediaSession.playbackState = "paused"; } catch (e) {}
+          }
+        } catch (e) {}
+        stop3dLoop();
+      }
+
       function openOverlay() {
+        isAppBackgrounded = false;
+        video.muted = savedMuteBeforeBg;
+        muteBtn.textContent = video.muted ? "🔇" : "🔊";
         overlay.classList.remove("hidden");
         document.body.classList.add("modal-open");
         if ((mode3d === "sbs" || mode3d === "anaglyph") && tracks.length > 0 && currentIndex >= 0) {
@@ -7599,16 +7619,16 @@
       }
 
       function closeOverlay(fromBackground = false) {
+        hardStopVideoAudio();
         if (overlay.classList.contains("hidden")) return;
-        video.pause();
-        stop3dLoop();
         playerWrap.classList.remove("cinema-mode");
         cinemaBtn.textContent = "⛶";
         holdBadge.classList.add("hidden");
         overlay.classList.add("hidden");
         document.body.classList.remove("modal-open");
         if (!fromBackground) {
-          // 正常返回魔方
+          video.muted = savedMuteBeforeBg;
+          muteBtn.textContent = video.muted ? "🔇" : "🔊";
         }
       }
 
@@ -7617,15 +7637,38 @@
 
       backBtn.addEventListener("click", () => closeOverlay(false));
 
-      // 進入背景或關閉螢幕時，立即暫停影片並自動切換回魔方介面
-      document.addEventListener("visibilitychange", () => {
-        if (document.hidden && !isPickingFiles) {
+      // 進入背景或關閉螢幕時：無論任何情況一律先靜音＋強制暫停，非選檔時同時切回魔方
+      function handleEnterBackground(forceHide) {
+        isAppBackgrounded = true;
+        hardStopVideoAudio();
+        if (forceHide || !isPickingFiles) {
           closeOverlay(true);
         }
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden || document.visibilityState === "hidden") {
+          handleEnterBackground(false);
+        } else {
+          isAppBackgrounded = false;
+          // 回到前景且視窗已關閉時，確保影片維持停止
+          if (overlay.classList.contains("hidden")) hardStopVideoAudio();
+        }
       });
-      window.addEventListener("pagehide", () => {
-        if (!isPickingFiles) {
-          closeOverlay(true);
+      window.addEventListener("pagehide", () => handleEnterBackground(true));
+      window.addEventListener("freeze", () => handleEnterBackground(true));
+      window.addEventListener("pageshow", () => {
+        isAppBackgrounded = false;
+        if (overlay.classList.contains("hidden")) hardStopVideoAudio();
+      });
+      window.addEventListener("blur", () => {
+        if (!isPickingFiles && !overlay.classList.contains("hidden")) {
+          // 稍微延遲 80ms 確認不是剛開啟選檔器
+          setTimeout(() => {
+            if (!isPickingFiles && document.hidden) {
+              handleEnterBackground(true);
+            }
+          }, 80);
         }
       });
 
@@ -7841,7 +7884,19 @@
       gestureLayer.addEventListener("pointerup", () => releaseGesture(true));
       gestureLayer.addEventListener("pointercancel", () => releaseGesture(false));
 
-      video.addEventListener("play", () => { playPauseBtn.textContent = "⏸"; });
+      video.addEventListener("play", () => {
+        if (isAppBackgrounded || document.hidden || overlay.classList.contains("hidden")) {
+          hardStopVideoAudio();
+          playPauseBtn.textContent = "▶";
+          return;
+        }
+        playPauseBtn.textContent = "⏸";
+      });
+      video.addEventListener("playing", () => {
+        if (isAppBackgrounded || document.hidden || overlay.classList.contains("hidden")) {
+          hardStopVideoAudio();
+        }
+      });
       video.addEventListener("pause", () => { playPauseBtn.textContent = "▶"; });
       video.addEventListener("timeupdate", () => {
         const dur = video.duration || 0;
@@ -7863,6 +7918,7 @@
       });
       muteBtn.addEventListener("click", () => {
         video.muted = !video.muted;
+        savedMuteBeforeBg = video.muted;
         muteBtn.textContent = video.muted ? "🔇" : "🔊";
       });
       cinemaBtn.addEventListener("click", () => {
