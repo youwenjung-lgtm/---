@@ -1239,6 +1239,393 @@
     body.theme-light .storage-row-size {
       color: #475569;
     }
+
+    /* === 內建本機影片循環播放器（已移除機關鎖・支援背景/關螢幕自動回魔方・3D 模式） === */
+    #vpOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 160;
+      background: #0f172a;
+      color: #f8fafc;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      padding-bottom: max(48px, env(safe-area-inset-bottom));
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+    #vpOverlay *, #vpOverlay *::before, #vpOverlay *::after { box-sizing: border-box; }
+    #vpOverlay .vp-header {
+      background: #1e293b;
+      border-bottom: 1px solid #334155;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      padding-top: env(safe-area-inset-top);
+    }
+    #vpOverlay .vp-header-inner {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    #vpOverlay .vp-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    #vpOverlay .vp-brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: #2563eb;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      flex-shrink: 0;
+    }
+    #vpOverlay .vp-brand h1 { margin: 0; font-size: 15px; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #vpOverlay .vp-brand p { margin: 0; font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #vpOverlay .vp-badge-count {
+      font-size: 11px;
+      font-weight: 600;
+      background: #1e3a8a;
+      color: #bfdbfe;
+      border: 1px solid #3b82f6;
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    #vpOverlay .vp-main {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 14px 12px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    #vpOverlay .vp-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 13px;
+    }
+    #vpOverlay .vp-picker-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    #vpOverlay .vp-btn {
+      border: none;
+      border-radius: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s, transform 0.1s;
+    }
+    #vpOverlay .vp-btn:active { transform: scale(0.98); }
+    #vpOverlay .vp-btn-primary {
+      background: #2563eb;
+      color: #ffffff;
+      padding: 10px 14px;
+      font-size: 13px;
+      flex: 1;
+      min-width: 160px;
+    }
+    #vpOverlay .vp-btn-subtle {
+      background: #334155;
+      color: #e2e8f0;
+      padding: 9px 12px;
+      font-size: 12px;
+    }
+    #vpOverlay .vp-player-wrap {
+      background: #020617;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #334155;
+      position: relative;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      perspective: 900px;
+    }
+    #vpOverlay .vp-stage {
+      position: relative;
+      width: 100%;
+      background: #000000;
+      transform-style: preserve-3d;
+      transition: transform 0.16s ease-out, box-shadow 0.2s ease-out;
+    }
+    #vpOverlay .vp-player-wrap.mode-3d-float {
+      background: radial-gradient(circle at 50% 45%, #1e293b 0%, #020617 75%);
+      padding: 18px 14px;
+    }
+    #vpOverlay .vp-player-wrap.mode-3d-float .vp-stage {
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.72), 0 0 26px rgba(59, 130, 246, 0.25);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+    }
+    #vpOverlay .vp-player-wrap.cinema-mode {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      z-index: 180;
+      border-radius: 0;
+      border: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: #000000;
+      padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    }
+    #vpOverlay .vp-player-wrap.cinema-mode .vp-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #vpOverlay .vp-player-wrap.cinema-mode video,
+    #vpOverlay .vp-player-wrap.cinema-mode canvas {
+      max-height: 100%;
+      height: 100%;
+      width: 100%;
+      object-fit: contain;
+    }
+    #vpOverlay video,
+    #vpOverlay canvas#vp3dCanvas {
+      width: 100%;
+      max-height: 400px;
+      display: block;
+      background: #000000;
+    }
+    #vpOverlay .vp-hold-badge {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      border: 1px solid #475569;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      pointer-events: none;
+      z-index: 10;
+      white-space: nowrap;
+    }
+    #vpOverlay .vp-3d-chip {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(37, 99, 235, 0.85);
+      color: #ffffff;
+      border: 1px solid rgba(147, 197, 253, 0.55);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      pointer-events: none;
+      z-index: 10;
+    }
+    #vpOverlay .vp-gesture-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 46px;
+      z-index: 5;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #vpOverlay .vp-custom-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 8px;
+      background: rgba(15, 23, 42, 0.94);
+      border-top: 1px solid #334155;
+      position: relative;
+      z-index: 6;
+    }
+    #vpOverlay .vp-ctrl-btn {
+      border: none;
+      background: transparent;
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 4px 6px;
+      border-radius: 7px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    #vpOverlay .vp-ctrl-btn.active {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    #vpOverlay .vp-seek-bar {
+      flex: 1;
+      accent-color: #3b82f6;
+      cursor: pointer;
+      min-width: 50px;
+    }
+    #vpOverlay .vp-time-label {
+      font-size: 10px;
+      color: #cbd5e1;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #vpOverlay .vp-player-empty {
+      padding: 42px 16px;
+      text-align: center;
+      color: #94a3b8;
+      font-size: 13px;
+    }
+    #vpOverlay .vp-player-empty .vp-big-icon { font-size: 34px; margin-bottom: 8px; }
+    #vpOverlay .vp-now-playing {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    #vpOverlay .vp-now-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+      word-break: break-word;
+      flex: 1;
+    }
+    #vpOverlay .vp-now-index {
+      font-size: 11px;
+      color: #94a3b8;
+      white-space: nowrap;
+    }
+    #vpOverlay .vp-controls-bar {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #vpOverlay .vp-mode-group { display: flex; flex-wrap: wrap; gap: 5px; }
+    #vpOverlay .vp-mode-btn {
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    #vpOverlay .vp-mode-btn.active {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #ffffff;
+    }
+    #vpOverlay .vp-nav-group { display: flex; gap: 6px; }
+    #vpOverlay .vp-extra-bar {
+      margin-top: 9px;
+      padding-top: 9px;
+      border-top: 1px solid #334155;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    #vpOverlay .vp-select-dark {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 9px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    #vpOverlay .vp-list-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    #vpOverlay .vp-list-head h2 { margin: 0; font-size: 14px; font-weight: 700; color: #f8fafc; }
+    #vpOverlay .vp-playlist { display: flex; flex-direction: column; gap: 7px; }
+    #vpOverlay .vp-track-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 10px;
+      border-radius: 12px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      cursor: pointer;
+    }
+    #vpOverlay .vp-track-item.active {
+      border-color: #3b82f6;
+      background: #172554;
+    }
+    #vpOverlay .vp-track-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    #vpOverlay .vp-track-num {
+      font-size: 12px;
+      font-weight: 700;
+      color: #94a3b8;
+      width: 20px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    #vpOverlay .vp-track-item.active .vp-track-num { color: #60a5fa; }
+    #vpOverlay .vp-track-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: #e2e8f0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #vpOverlay .vp-track-size { font-size: 10px; color: #64748b; white-space: nowrap; }
+    #vpOverlay .vp-track-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    #vpOverlay .vp-move-btn {
+      border: none;
+      background: #1e293b;
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 7px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    #vpOverlay .vp-remove-btn {
+      border: none;
+      background: #334155;
+      color: #cbd5e1;
+      font-size: 11px;
+      padding: 5px 7px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -1669,6 +2056,123 @@
   </div>
   <button type="button" id="exitShowcaseBtn" class="showcase-overlay-btn hidden">✕ 結束動態展示</button>
   <canvas id="confettiCanvas" class="confetti-canvas hidden"></canvas>
+
+  <!-- 內建本機影片循環播放器（已移除機關鎖・背景/關螢幕自動回魔方・3D 模式） -->
+  <div id="vpOverlay" class="hidden" aria-label="本機影片循環播放器">
+    <header class="vp-header">
+      <div class="vp-header-inner">
+        <div class="vp-brand">
+          <button type="button" id="vpBackBtn" class="vp-btn vp-btn-subtle" style="padding:6px 10px; font-size:12px;">← 返回</button>
+          <div class="vp-brand-icon">🎬</div>
+          <div style="min-width:0;">
+            <h1>本機影片循環播放器</h1>
+            <p>倍速／定時／長按暫停／3D 模式</p>
+          </div>
+        </div>
+        <div id="vpCountBadge" class="vp-badge-count">0 支</div>
+      </div>
+    </header>
+
+    <main class="vp-main">
+      <section class="vp-card">
+        <input type="file" id="vpVideoInput" accept="video/*" multiple class="hidden" />
+        <div class="vp-picker-row">
+          <button type="button" id="vpPickBtn" class="vp-btn vp-btn-primary">📂 選擇影片（可多選）</button>
+          <button type="button" id="vpClearBtn" class="vp-btn vp-btn-subtle">清空清單</button>
+        </div>
+      </section>
+
+      <section class="vp-card">
+        <div id="vpPlayerWrap" class="vp-player-wrap">
+          <div id="vpHoldBadge" class="vp-hold-badge hidden">⏸ 按住暫停中（放開繼續）</div>
+          <div id="vp3dChip" class="vp-3d-chip hidden">3D</div>
+          <div id="vpGestureLayer" class="vp-gesture-layer hidden"></div>
+          <div id="vpStage" class="vp-stage">
+            <video id="vpVideo" playsinline webkit-playsinline class="hidden"></video>
+            <canvas id="vp3dCanvas" class="hidden"></canvas>
+          </div>
+          <div id="vpCustomControls" class="vp-custom-controls hidden">
+            <button type="button" id="vpPlayPauseBtn" class="vp-ctrl-btn" title="播放/暫停">▶</button>
+            <input type="range" id="vpSeekBar" class="vp-seek-bar" min="0" max="100" step="0.1" value="0" />
+            <span id="vpTimeLabel" class="vp-time-label">0:00 / 0:00</span>
+            <button type="button" id="vp3dQuickBtn" class="vp-ctrl-btn" title="切換 3D 模式">3D</button>
+            <button type="button" id="vpMuteBtn" class="vp-ctrl-btn" title="靜音">🔊</button>
+            <button type="button" id="vpCinemaBtn" class="vp-ctrl-btn" title="滿版全螢幕">⛶</button>
+          </div>
+          <div id="vpPlayerEmpty" class="vp-player-empty">
+            <div class="vp-big-icon">🎞️</div>
+            <p style="margin:0;">點上方「選擇影片」從手機「檔案」或「相簿」多選影片</p>
+            <p style="margin:6px 0 0; font-size:11px; color:#64748b;">進入背景或關螢幕時，會自動暫停並切回梵谷魔方</p>
+          </div>
+        </div>
+
+        <div class="vp-now-playing">
+          <div id="vpNowTitle" class="vp-now-title">尚未載入影片</div>
+          <div id="vpNowIndex" class="vp-now-index">0 / 0</div>
+        </div>
+
+        <div class="vp-controls-bar">
+          <div class="vp-mode-group">
+            <button type="button" id="vpModeList" class="vp-mode-btn active">🔁 清單循環</button>
+            <button type="button" id="vpModeShuffle" class="vp-mode-btn">🔀 隨機播放</button>
+            <button type="button" id="vpModeSingle" class="vp-mode-btn">🔂 單支循環</button>
+          </div>
+          <div class="vp-nav-group">
+            <button type="button" id="vpPrevBtn" class="vp-btn vp-btn-subtle">⏮ 上一支</button>
+            <button type="button" id="vpNextBtn" class="vp-btn vp-btn-subtle">⏭ 下一支</button>
+          </div>
+        </div>
+
+        <div class="vp-extra-bar">
+          <div style="display:flex; align-items:center; gap:5px;">
+            <span>🕶 3D</span>
+            <select id="vp3dSelect" class="vp-select-dark">
+              <option value="2d" selected>關閉（2D）</option>
+              <option value="float">3D 懸浮視角</option>
+              <option value="sbs">3D 左右雙眼（VR）</option>
+              <option value="anaglyph">3D 紅藍立體</option>
+            </select>
+          </div>
+          <div style="display:flex; align-items:center; gap:5px;">
+            <span>⚡ 倍速</span>
+            <select id="vpSpeedSelect" class="vp-select-dark">
+              <option value="0.5">0.5x</option>
+              <option value="0.75">0.75x</option>
+              <option value="1" selected>1.0x</option>
+              <option value="1.25">1.25x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2">2.0x</option>
+            </select>
+          </div>
+          <div style="display:flex; align-items:center; gap:5px;">
+            <span>⏱ 定時</span>
+            <select id="vpSleepSelect" class="vp-select-dark">
+              <option value="0" selected>關閉</option>
+              <option value="10">10 分</option>
+              <option value="20">20 分</option>
+              <option value="30">30 分</option>
+              <option value="60">60 分</option>
+            </select>
+            <span id="vpSleepCountdown" class="hidden" style="color:#60a5fa; font-weight:700;"></span>
+          </div>
+        </div>
+        <p style="margin:8px 0 0; font-size:11px; color:#64748b;">💡 提示：長按畫面暫停、放開繼續；「3D 懸浮視角」可單指拖曳旋轉畫面角度。進入背景或關螢幕會自動回到魔方。</p>
+      </section>
+
+      <section class="vp-card">
+        <div class="vp-list-head">
+          <h2>播放清單</h2>
+          <span style="font-size:11px; color:#94a3b8;">點擊任一項目立即播放</span>
+        </div>
+        <div id="vpPlaylist" class="vp-playlist">
+          <div style="text-align:center; padding:18px; color:#64748b; font-size:12px;">
+            目前清單是空的，先選幾支影片加入吧！
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script>
@@ -4823,12 +5327,11 @@
       }
     });
 
-    // 新功能按鈕事件
+    // 新功能按鈕事件：喇叭圖示直接開啟內建本機影片循環播放器
     document.getElementById("muteToggleBtn").addEventListener("click", () => {
-      prefs.muted = !prefs.muted;
-      savePrefs();
-      applyPrefsToUI();
-      showToast(prefs.muted ? "已關閉音效與震動" : "已開啟音效與震動");
+      if (typeof window.openVideoPlayerOverlay === "function") {
+        window.openVideoPlayerOverlay();
+      }
     });
     document.getElementById("themeToggleBtn").addEventListener("click", () => {
       prefs.theme = prefs.theme === "light" ? "dark" : "light";
@@ -6789,6 +7292,584 @@
     loadAllFaceImages(() => {
       drawCube();
     });
+  </script>
+
+  <script>
+    (function () {
+      const overlay = document.getElementById("vpOverlay");
+      if (!overlay) return;
+
+      const backBtn = document.getElementById("vpBackBtn");
+      const videoInput = document.getElementById("vpVideoInput");
+      const pickBtn = document.getElementById("vpPickBtn");
+      const clearBtn = document.getElementById("vpClearBtn");
+      const playerWrap = document.getElementById("vpPlayerWrap");
+      const stage = document.getElementById("vpStage");
+      const video = document.getElementById("vpVideo");
+      const canvas3d = document.getElementById("vp3dCanvas");
+      const ctx3d = canvas3d.getContext("2d");
+      const playerEmpty = document.getElementById("vpPlayerEmpty");
+      const gestureLayer = document.getElementById("vpGestureLayer");
+      const holdBadge = document.getElementById("vpHoldBadge");
+      const chip3d = document.getElementById("vp3dChip");
+      const customControls = document.getElementById("vpCustomControls");
+      const playPauseBtn = document.getElementById("vpPlayPauseBtn");
+      const seekBar = document.getElementById("vpSeekBar");
+      const timeLabel = document.getElementById("vpTimeLabel");
+      const quick3dBtn = document.getElementById("vp3dQuickBtn");
+      const muteBtn = document.getElementById("vpMuteBtn");
+      const cinemaBtn = document.getElementById("vpCinemaBtn");
+      const nowTitle = document.getElementById("vpNowTitle");
+      const nowIndex = document.getElementById("vpNowIndex");
+      const countBadge = document.getElementById("vpCountBadge");
+      const playlistEl = document.getElementById("vpPlaylist");
+      const modeList = document.getElementById("vpModeList");
+      const modeShuffle = document.getElementById("vpModeShuffle");
+      const modeSingle = document.getElementById("vpModeSingle");
+      const prevBtn = document.getElementById("vpPrevBtn");
+      const nextBtn = document.getElementById("vpNextBtn");
+      const select3d = document.getElementById("vp3dSelect");
+      const speedSelect = document.getElementById("vpSpeedSelect");
+      const sleepSelect = document.getElementById("vpSleepSelect");
+      const sleepCountdown = document.getElementById("vpSleepCountdown");
+
+      const notify = (msg) => {
+        if (typeof window.showToast === "function") window.showToast(msg);
+        else {
+          const t = document.getElementById("toast");
+          if (t) {
+            t.textContent = msg;
+            t.classList.remove("hidden");
+            setTimeout(() => t.classList.add("hidden"), 2000);
+          }
+        }
+      };
+
+      let tracks = [];
+      let currentIndex = -1;
+      let playMode = "listLoop";
+      let currentSpeed = 1;
+      let sleepRemainingSec = 0;
+      let sleepInterval = null;
+      let isPickingFiles = false;
+      let mode3d = "2d"; // "2d" | "float" | "sbs" | "anaglyph"
+      let raf3dId = null;
+      let tiltX = -6;
+      let tiltY = 10;
+
+      // Offscreen helper buffer for anaglyph red/cyan tinting
+      const offCanvas = document.createElement("canvas");
+      const offCtx = offCanvas.getContext("2d");
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function formatSize(bytes) {
+        if (!bytes) return "";
+        const mb = bytes / (1024 * 1024);
+        return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+      }
+
+      function formatSec(sec) {
+        if (!sec || isNaN(sec)) return "0:00";
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${m}:${String(s).padStart(2, "0")}`;
+      }
+
+      function stop3dLoop() {
+        if (raf3dId !== null) {
+          cancelAnimationFrame(raf3dId);
+          raf3dId = null;
+        }
+      }
+
+      function applyStageTilt() {
+        if (mode3d === "float") {
+          stage.style.transform = `rotateX(${tiltX.toFixed(1)}deg) rotateY(${tiltY.toFixed(1)}deg)`;
+        } else {
+          stage.style.transform = "";
+        }
+      }
+
+      function draw3dFrame() {
+        if (overlay.classList.contains("hidden") || (mode3d !== "sbs" && mode3d !== "anaglyph")) {
+          stop3dLoop();
+          return;
+        }
+        const vw = video.videoWidth || 640;
+        const vh = video.videoHeight || 360;
+        if (vw > 0 && vh > 0 && video.readyState >= 2) {
+          if (mode3d === "sbs") {
+            const cw = Math.min(960, vw * 2);
+            const ch = Math.round((cw / 2) * (vh / vw));
+            if (canvas3d.width !== cw || canvas3d.height !== ch) {
+              canvas3d.width = cw;
+              canvas3d.height = ch;
+            }
+            const halfW = cw / 2;
+            const shift = Math.max(2, Math.round(vw * 0.012));
+            ctx3d.fillStyle = "#000000";
+            ctx3d.fillRect(0, 0, cw, ch);
+            // Left eye (slight crop right)
+            ctx3d.drawImage(video, shift, 0, vw - shift, vh, 0, 0, halfW - 1, ch);
+            // Right eye (slight crop left)
+            ctx3d.drawImage(video, 0, 0, vw - shift, vh, halfW + 1, 0, halfW - 1, ch);
+          } else if (mode3d === "anaglyph") {
+            const cw = Math.min(640, vw);
+            const ch = Math.round(cw * (vh / vw));
+            if (canvas3d.width !== cw || canvas3d.height !== ch) {
+              canvas3d.width = cw;
+              canvas3d.height = ch;
+              offCanvas.width = cw;
+              offCanvas.height = ch;
+            }
+            const sep = Math.max(3, Math.round(cw * 0.011));
+            ctx3d.globalCompositeOperation = "source-over";
+            ctx3d.fillStyle = "#000000";
+            ctx3d.fillRect(0, 0, cw, ch);
+
+            // Red channel (left eye shifted right)
+            offCtx.globalCompositeOperation = "source-over";
+            offCtx.clearRect(0, 0, cw, ch);
+            offCtx.drawImage(video, 0, 0, cw, ch);
+            offCtx.globalCompositeOperation = "multiply";
+            offCtx.fillStyle = "#ff0000";
+            offCtx.fillRect(0, 0, cw, ch);
+            ctx3d.drawImage(offCanvas, -sep, 0);
+
+            // Cyan channel (right eye shifted left)
+            offCtx.globalCompositeOperation = "source-over";
+            offCtx.clearRect(0, 0, cw, ch);
+            offCtx.drawImage(video, 0, 0, cw, ch);
+            offCtx.globalCompositeOperation = "multiply";
+            offCtx.fillStyle = "#00ffff";
+            offCtx.fillRect(0, 0, cw, ch);
+            ctx3d.globalCompositeOperation = "lighter";
+            ctx3d.drawImage(offCanvas, sep, 0);
+            ctx3d.globalCompositeOperation = "source-over";
+          }
+        }
+        raf3dId = requestAnimationFrame(draw3dFrame);
+      }
+
+      function apply3dMode(nextMode, announce = true) {
+        mode3d = nextMode;
+        if (select3d) select3d.value = nextMode;
+        playerWrap.classList.toggle("mode-3d-float", nextMode === "float");
+        quick3dBtn.classList.toggle("active", nextMode !== "2d");
+        stop3dLoop();
+
+        const hasTrack = tracks.length > 0 && currentIndex >= 0;
+        if (nextMode === "2d") {
+          chip3d.classList.add("hidden");
+          canvas3d.classList.add("hidden");
+          if (hasTrack) video.classList.remove("hidden");
+          stage.style.transform = "";
+          if (announce) notify("3D 模式已關閉（2D 原畫質）");
+        } else if (nextMode === "float") {
+          chip3d.textContent = "3D 懸浮（可拖曳）";
+          chip3d.classList.remove("hidden");
+          canvas3d.classList.add("hidden");
+          if (hasTrack) video.classList.remove("hidden");
+          tiltX = -6;
+          tiltY = 10;
+          applyStageTilt();
+          if (announce) notify("已切換為：3D 懸浮視角（可拖曳旋轉）");
+        } else if (nextMode === "sbs") {
+          chip3d.textContent = "3D 雙眼 SBS";
+          chip3d.classList.remove("hidden");
+          stage.style.transform = "";
+          if (hasTrack) {
+            video.classList.add("hidden");
+            canvas3d.classList.remove("hidden");
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          }
+          if (announce) notify("已切換為：3D 左右雙眼（VR）");
+        } else if (nextMode === "anaglyph") {
+          chip3d.textContent = "3D 紅藍立體";
+          chip3d.classList.remove("hidden");
+          stage.style.transform = "";
+          if (hasTrack) {
+            video.classList.add("hidden");
+            canvas3d.classList.remove("hidden");
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          }
+          if (announce) notify("已切換為：3D 紅藍立體");
+        }
+      }
+
+      function updateModeButtons() {
+        modeList.className = playMode === "listLoop" ? "vp-mode-btn active" : "vp-mode-btn";
+        modeShuffle.className = playMode === "shuffle" ? "vp-mode-btn active" : "vp-mode-btn";
+        modeSingle.className = playMode === "singleLoop" ? "vp-mode-btn active" : "vp-mode-btn";
+      }
+
+      function renderPlaylist() {
+        countBadge.textContent = `${tracks.length} 支`;
+        if (tracks.length === 0) {
+          nowTitle.textContent = "尚未載入影片";
+          nowIndex.textContent = "0 / 0";
+          video.classList.add("hidden");
+          canvas3d.classList.add("hidden");
+          stop3dLoop();
+          gestureLayer.classList.add("hidden");
+          customControls.classList.add("hidden");
+          playerWrap.classList.remove("cinema-mode");
+          cinemaBtn.textContent = "⛶";
+          playerEmpty.classList.remove("hidden");
+          playlistEl.innerHTML = `<div style="text-align:center; padding:18px; color:#64748b; font-size:12px;">目前清單是空的，先選幾支影片加入吧！</div>`;
+          return;
+        }
+        if (currentIndex >= 0 && tracks[currentIndex]) {
+          nowTitle.textContent = tracks[currentIndex].name;
+          nowIndex.textContent = `${currentIndex + 1} / ${tracks.length}`;
+        }
+        playlistEl.innerHTML = tracks.map((t, idx) => {
+          const active = idx === currentIndex;
+          return `
+            <div class="vp-track-item ${active ? "active" : ""}" data-idx="${idx}">
+              <div class="vp-track-left">
+                <span class="vp-track-num">${active ? "▶" : idx + 1}</span>
+                <span class="vp-track-name">${escapeHtml(t.name)}</span>
+                <span class="vp-track-size">${escapeHtml(t.sizeLabel)}</span>
+              </div>
+              <div class="vp-track-actions">
+                <button type="button" class="vp-move-btn" data-move="up" data-idx="${idx}" title="上移">↑</button>
+                <button type="button" class="vp-move-btn" data-move="down" data-idx="${idx}" title="下移">↓</button>
+                <button type="button" class="vp-remove-btn" data-remove-idx="${idx}">移除</button>
+              </div>
+            </div>`;
+        }).join("");
+      }
+
+      function playTrackAt(idx, autoPlay = true) {
+        if (tracks.length === 0) return;
+        if (idx < 0 || idx >= tracks.length) idx = 0;
+        currentIndex = idx;
+        const track = tracks[currentIndex];
+        playerEmpty.classList.add("hidden");
+        gestureLayer.classList.remove("hidden");
+        customControls.classList.remove("hidden");
+        video.src = track.url;
+        video.load();
+        video.playbackRate = currentSpeed;
+        apply3dMode(mode3d, false);
+        if (autoPlay && !overlay.classList.contains("hidden")) {
+          video.play().catch(() => {});
+        }
+        renderPlaylist();
+      }
+
+      function pickNextIndex() {
+        if (tracks.length === 0) return -1;
+        if (tracks.length === 1) return 0;
+        if (playMode === "singleLoop") return currentIndex;
+        if (playMode === "shuffle") {
+          let next = currentIndex;
+          while (next === currentIndex) next = Math.floor(Math.random() * tracks.length);
+          return next;
+        }
+        return (currentIndex + 1) % tracks.length;
+      }
+
+      function pickPrevIndex() {
+        if (tracks.length === 0) return -1;
+        if (tracks.length === 1) return 0;
+        if (playMode === "shuffle") {
+          let prev = currentIndex;
+          while (prev === currentIndex) prev = Math.floor(Math.random() * tracks.length);
+          return prev;
+        }
+        return (currentIndex - 1 + tracks.length) % tracks.length;
+      }
+
+      function openOverlay() {
+        overlay.classList.remove("hidden");
+        document.body.classList.add("modal-open");
+        if ((mode3d === "sbs" || mode3d === "anaglyph") && tracks.length > 0 && currentIndex >= 0) {
+          stop3dLoop();
+          raf3dId = requestAnimationFrame(draw3dFrame);
+        }
+      }
+
+      function closeOverlay(fromBackground = false) {
+        if (overlay.classList.contains("hidden")) return;
+        video.pause();
+        stop3dLoop();
+        playerWrap.classList.remove("cinema-mode");
+        cinemaBtn.textContent = "⛶";
+        holdBadge.classList.add("hidden");
+        overlay.classList.add("hidden");
+        document.body.classList.remove("modal-open");
+        if (!fromBackground) {
+          // 正常返回魔方
+        }
+      }
+
+      window.openVideoPlayerOverlay = openOverlay;
+      window.closeVideoPlayerOverlay = closeOverlay;
+
+      backBtn.addEventListener("click", () => closeOverlay(false));
+
+      // 進入背景或關閉螢幕時，立即暫停影片並自動切換回魔方介面
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && !isPickingFiles) {
+          closeOverlay(true);
+        }
+      });
+      window.addEventListener("pagehide", () => {
+        if (!isPickingFiles) {
+          closeOverlay(true);
+        }
+      });
+
+      pickBtn.addEventListener("click", () => {
+        isPickingFiles = true;
+        videoInput.click();
+      });
+      videoInput.addEventListener("cancel", () => { isPickingFiles = false; });
+      window.addEventListener("focus", () => {
+        if (isPickingFiles) setTimeout(() => { isPickingFiles = false; }, 600);
+      });
+
+      videoInput.addEventListener("change", (e) => {
+        isPickingFiles = false;
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        const wasEmpty = tracks.length === 0;
+        const firstNewIndex = tracks.length;
+        for (const f of files) {
+          tracks.push({
+            id: Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+            name: f.name,
+            sizeLabel: formatSize(f.size),
+            url: URL.createObjectURL(f)
+          });
+        }
+        videoInput.value = "";
+        notify(`已加入 ${files.length} 支影片`);
+        if (wasEmpty) playTrackAt(firstNewIndex, true);
+        else renderPlaylist();
+      });
+
+      clearBtn.addEventListener("click", () => {
+        if (tracks.length === 0) return;
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+        for (const t of tracks) URL.revokeObjectURL(t.url);
+        tracks = [];
+        currentIndex = -1;
+        renderPlaylist();
+        notify("已清空播放清單");
+      });
+
+      video.addEventListener("ended", () => {
+        const next = pickNextIndex();
+        if (next >= 0) playTrackAt(next, true);
+      });
+
+      modeList.addEventListener("click", () => { playMode = "listLoop"; updateModeButtons(); notify("切換為：清單循環"); });
+      modeShuffle.addEventListener("click", () => { playMode = "shuffle"; updateModeButtons(); notify("切換為：隨機播放"); });
+      modeSingle.addEventListener("click", () => { playMode = "singleLoop"; updateModeButtons(); notify("切換為：單支循環"); });
+
+      prevBtn.addEventListener("click", () => { if (tracks.length > 0) playTrackAt(pickPrevIndex(), true); });
+      nextBtn.addEventListener("click", () => {
+        if (tracks.length === 0) return;
+        playTrackAt(playMode === "singleLoop" ? (currentIndex + 1) % tracks.length : pickNextIndex(), true);
+      });
+
+      playlistEl.addEventListener("click", (e) => {
+        const moveBtn = e.target.closest("button[data-move]");
+        if (moveBtn) {
+          e.stopPropagation();
+          const dir = moveBtn.getAttribute("data-move");
+          const idx = Number(moveBtn.getAttribute("data-idx"));
+          const targetIdx = dir === "up" ? idx - 1 : idx + 1;
+          if (targetIdx < 0 || targetIdx >= tracks.length) return;
+          const tmp = tracks[idx];
+          tracks[idx] = tracks[targetIdx];
+          tracks[targetIdx] = tmp;
+          if (currentIndex === idx) currentIndex = targetIdx;
+          else if (currentIndex === targetIdx) currentIndex = idx;
+          renderPlaylist();
+          return;
+        }
+        const removeBtn = e.target.closest("button[data-remove-idx]");
+        if (removeBtn) {
+          e.stopPropagation();
+          const rIdx = Number(removeBtn.getAttribute("data-remove-idx"));
+          const removed = tracks[rIdx];
+          if (!removed) return;
+          URL.revokeObjectURL(removed.url);
+          tracks.splice(rIdx, 1);
+          if (tracks.length === 0) {
+            video.pause();
+            video.removeAttribute("src");
+            video.load();
+            currentIndex = -1;
+          } else if (rIdx === currentIndex) {
+            playTrackAt(rIdx >= tracks.length ? 0 : rIdx, true);
+          } else if (rIdx < currentIndex) {
+            currentIndex -= 1;
+          }
+          renderPlaylist();
+          return;
+        }
+        const itemEl = e.target.closest(".vp-track-item[data-idx]");
+        if (itemEl) playTrackAt(Number(itemEl.getAttribute("data-idx")), true);
+      });
+
+      select3d.addEventListener("change", (e) => apply3dMode(e.target.value, true));
+      quick3dBtn.addEventListener("click", () => {
+        const order = ["2d", "float", "sbs", "anaglyph"];
+        const next = order[(order.indexOf(mode3d) + 1) % order.length];
+        apply3dMode(next, true);
+      });
+
+      speedSelect.addEventListener("change", (e) => {
+        currentSpeed = Number(e.target.value) || 1;
+        video.playbackRate = currentSpeed;
+        notify(`播放倍速：${currentSpeed}x`);
+      });
+
+      function updateSleepLabel() {
+        if (sleepRemainingSec <= 0) {
+          sleepCountdown.classList.add("hidden");
+          return;
+        }
+        const mm = String(Math.floor(sleepRemainingSec / 60)).padStart(2, "0");
+        const ss = String(sleepRemainingSec % 60).padStart(2, "0");
+        sleepCountdown.textContent = `剩 ${mm}:${ss}`;
+        sleepCountdown.classList.remove("hidden");
+      }
+
+      sleepSelect.addEventListener("change", (e) => {
+        const mins = Number(e.target.value) || 0;
+        clearInterval(sleepInterval);
+        if (mins <= 0) {
+          sleepRemainingSec = 0;
+          updateSleepLabel();
+          notify("已關閉睡眠定時");
+          return;
+        }
+        sleepRemainingSec = mins * 60;
+        updateSleepLabel();
+        notify(`將於 ${mins} 分鐘後自動暫停`);
+        sleepInterval = setInterval(() => {
+          sleepRemainingSec -= 1;
+          updateSleepLabel();
+          if (sleepRemainingSec <= 0) {
+            clearInterval(sleepInterval);
+            sleepSelect.value = "0";
+            video.pause();
+            notify("睡眠定時已到，已暫停播放");
+          }
+        }, 1000);
+      });
+
+      // 手勢層：輕點播放/暫停、長按暫停放開繼續；3D 懸浮模式下可單指拖曳轉動視角
+      let holdTimer = null;
+      let isHoldingPause = false;
+      let wasPlayingBeforeHold = false;
+      let pointerDownActive = false;
+      let startX = 0, startY = 0, startTiltX = 0, startTiltY = 0, isDragging3d = false;
+
+      gestureLayer.addEventListener("contextmenu", (e) => e.preventDefault());
+      gestureLayer.addEventListener("pointerdown", (e) => {
+        if (tracks.length === 0) return;
+        e.preventDefault();
+        try { gestureLayer.setPointerCapture(e.pointerId); } catch (err) {}
+        pointerDownActive = true;
+        isDragging3d = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        startTiltX = tiltX;
+        startTiltY = tiltY;
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(() => {
+          if (pointerDownActive && !isDragging3d && !video.paused) {
+            wasPlayingBeforeHold = true;
+            isHoldingPause = true;
+            video.pause();
+            holdBadge.classList.remove("hidden");
+          }
+        }, 140);
+      });
+
+      gestureLayer.addEventListener("pointermove", (e) => {
+        if (!pointerDownActive || mode3d !== "float") return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!isDragging3d && Math.hypot(dx, dy) > 8) {
+          isDragging3d = true;
+          clearTimeout(holdTimer);
+        }
+        if (isDragging3d) {
+          tiltY = Math.max(-32, Math.min(32, startTiltY + dx * 0.22));
+          tiltX = Math.max(-22, Math.min(22, startTiltX - dy * 0.22));
+          applyStageTilt();
+        }
+      });
+
+      function releaseGesture(isTapAllowed) {
+        if (!pointerDownActive) return;
+        pointerDownActive = false;
+        clearTimeout(holdTimer);
+        if (isDragging3d) {
+          isDragging3d = false;
+          return;
+        }
+        if (isHoldingPause) {
+          isHoldingPause = false;
+          holdBadge.classList.add("hidden");
+          if (wasPlayingBeforeHold) {
+            wasPlayingBeforeHold = false;
+            video.play().catch(() => {});
+          }
+        } else if (isTapAllowed) {
+          if (video.paused) video.play().catch(() => {});
+          else video.pause();
+        }
+      }
+      gestureLayer.addEventListener("pointerup", () => releaseGesture(true));
+      gestureLayer.addEventListener("pointercancel", () => releaseGesture(false));
+
+      video.addEventListener("play", () => { playPauseBtn.textContent = "⏸"; });
+      video.addEventListener("pause", () => { playPauseBtn.textContent = "▶"; });
+      video.addEventListener("timeupdate", () => {
+        const dur = video.duration || 0;
+        const cur = video.currentTime || 0;
+        if (dur > 0) seekBar.value = String((cur / dur) * 100);
+        timeLabel.textContent = `${formatSec(cur)} / ${formatSec(dur)}`;
+      });
+      video.addEventListener("loadedmetadata", () => {
+        timeLabel.textContent = `0:00 / ${formatSec(video.duration || 0)}`;
+      });
+
+      playPauseBtn.addEventListener("click", () => {
+        if (video.paused) video.play().catch(() => {});
+        else video.pause();
+      });
+      seekBar.addEventListener("input", () => {
+        const dur = video.duration || 0;
+        if (dur > 0) video.currentTime = (Number(seekBar.value) / 100) * dur;
+      });
+      muteBtn.addEventListener("click", () => {
+        video.muted = !video.muted;
+        muteBtn.textContent = video.muted ? "🔇" : "🔊";
+      });
+      cinemaBtn.addEventListener("click", () => {
+        const isCinema = playerWrap.classList.toggle("cinema-mode");
+        cinemaBtn.textContent = isCinema ? "✕" : "⛶";
+      });
+    })();
   </script>
 </body>
 </html>
