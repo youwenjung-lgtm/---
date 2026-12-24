@@ -79,7 +79,7 @@
     }
     .save-slots-bar {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: 1fr 1fr 1fr auto;
       gap: 6px;
     }
     .slot-pill {
@@ -873,6 +873,7 @@
       line-height: 1.4;
     }
     .toast {
+      z-index: 200;
       position: fixed;
       left: 50%;
       bottom: max(22px, env(safe-area-inset-bottom));
@@ -884,7 +885,6 @@
       font-weight: 600;
       padding: 9px 16px;
       border-radius: 999px;
-      z-index: 100;
       white-space: nowrap;
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
     }
@@ -1277,7 +1277,7 @@
       <button type="button" class="slot-pill active" data-slot="0">槽 1</button>
       <button type="button" class="slot-pill" data-slot="1">槽 2</button>
       <button type="button" class="slot-pill" data-slot="2">槽 3</button>
-      <button type="button" id="quickCopySlotBtn" class="slot-pill" style="flex:0 0 auto; padding:5px 9px;" title="一鍵複製目前槽位盤面狀態文字" aria-label="複製目前盤面">📤</button>
+      <button type="button" id="quickCopySlotBtn" class="btn" style="flex:0 0 auto; padding:6px 10px; font-size:13px; border-radius:10px;" title="複製存檔槽（例如槽 1 → 槽 2）" aria-label="複製存檔槽">⇄</button>
     </div>
 
     <section id="stageCard" class="stage-card">
@@ -1598,6 +1598,25 @@
         </div>
         <textarea id="macroBackupText" class="input-box hidden" rows="4" placeholder="一行一組：名稱 | 步驟" style="font-family:ui-monospace,monospace; font-size:11px; resize:vertical;"></textarea>
       </div>
+    </div>
+  </div>
+
+  <!-- 複製存檔槽彈窗（槽1/2/3 任意互相複製） -->
+  <div id="slotCopyModal" class="modal-backdrop hidden" style="z-index:115;">
+    <div class="modal-card" style="max-width:340px;">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <h3 style="margin:0; font-size:16px;">⇄ 複製存檔槽</h3>
+        <button type="button" id="closeSlotCopyBtn" class="btn" style="padding:4px 9px;">✕</button>
+      </div>
+      <div style="font-size:12px; color:#94a3b8;">選擇來源槽：</div>
+      <div id="slotCopySrcRow" style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px;">
+        <button type="button" class="btn" data-src="0" style="font-size:12px; padding:7px 4px;">槽 1</button>
+        <button type="button" class="btn" data-src="1" style="font-size:12px; padding:7px 4px;">槽 2</button>
+        <button type="button" class="btn" data-src="2" style="font-size:12px; padding:7px 4px;">槽 3</button>
+      </div>
+      <div style="font-size:12px; color:#94a3b8; margin-top:2px;">複製到哪一槽（會覆蓋目標槽）：</div>
+      <div id="slotCopyDstRow" style="display:flex; flex-direction:column; gap:6px;"></div>
+      <button type="button" id="slotCopyTextBtn" class="btn" style="font-size:11px; margin-top:4px;">📤 複製目前盤面文字到剪貼簿</button>
     </div>
   </div>
 
@@ -4601,10 +4620,11 @@
     });
     const editorExportWrap = document.getElementById("editorExportWrap");
     const editorExportText = document.getElementById("editorExportText");
-    function formatEditorExportText() {
+    function formatEditorExportText(overrideSize, overrideTiles) {
       const codeMap = { py:"U", px:"R", pz:"F", ny:"D", nx:"L", nz:"B" };
       const nameMap = { py:"上(星夜)", px:"右(麥田)", pz:"前(包紮自畫像)", ny:"下(隆河星夜)", nx:"左(向日葵)", nz:"後(自畫像)" };
-      const n = editorSize;
+      const n = (typeof overrideSize === "number" && overrideSize > 0) ? overrideSize : editorSize;
+      const tiles = Array.isArray(overrideTiles) ? overrideTiles : editorTiles;
       const perFace = n * n;
       const lines = [
         `[梵谷魔方 ${n}x${n}]`,
@@ -4616,7 +4636,8 @@
         for (let r = 0; r < n; r++) {
           const rowTokens = [];
           for (let c = 0; c < n; c++) {
-            const tile = editorTiles[fi * perFace + r * n + c];
+            const tile = tiles[fi * perFace + r * n + c];
+            if (!tile) continue;
             const rot = ((tile.rot || 0) % 4 + 4) % 4;
             const rotStr = rot === 0 ? "" : `°${rot * 90}`;
             rowTokens.push(`${codeMap[tile.src]}${tile.r}${tile.c}${rotStr}`);
@@ -6300,25 +6321,136 @@
       fillEl.style.width = `${grandBytes > 0 ? Math.max(1.5, pct) : 0}%`;
     }
 
+    // === 存檔槽任意互相複製（槽 1/2/3） ===
+    const slotCopyModal = document.getElementById("slotCopyModal");
+    const slotCopySrcRow = document.getElementById("slotCopySrcRow");
+    const slotCopyDstRow = document.getElementById("slotCopyDstRow");
+    const closeSlotCopyBtn = document.getElementById("closeSlotCopyBtn");
+    const slotCopyTextBtn = document.getElementById("slotCopyTextBtn");
+    let slotCopySrcIdx = 0;
+
+    function describeSlotBrief(idx) {
+      try {
+        const raw = localStorage.getItem(slotKey(idx));
+        if (!raw) return "空";
+        const data = JSON.parse(raw);
+        if (!data || !data.cubeSize) return "空";
+        const steps = Array.isArray(data.moveHistory) ? data.moveHistory.length : 0;
+        return steps > 0 ? `${data.cubeSize}×${data.cubeSize}(${steps}步)` : `${data.cubeSize}×${data.cubeSize}`;
+      } catch (e) {
+        return "空";
+      }
+    }
+
+    function renderSlotCopyModal() {
+      if (!slotCopySrcRow || !slotCopyDstRow) return;
+      slotCopySrcRow.querySelectorAll("button[data-src]").forEach((btn) => {
+        const i = Number(btn.dataset.src);
+        btn.classList.toggle("btn-primary", i === slotCopySrcIdx);
+        btn.textContent = `槽 ${i + 1}`;
+      });
+      slotCopyDstRow.innerHTML = "";
+      for (let dst = 0; dst < 3; dst++) {
+        if (dst === slotCopySrcIdx) continue;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn";
+        b.style.fontSize = "12px";
+        b.style.padding = "8px 10px";
+        b.textContent = `槽 ${slotCopySrcIdx + 1}（${describeSlotBrief(slotCopySrcIdx)}） →  槽 ${dst + 1}（${describeSlotBrief(dst)}）`;
+        b.addEventListener("click", () => {
+          if (slotCopySrcIdx === activeSlot) saveState();
+          const raw = localStorage.getItem(slotKey(slotCopySrcIdx));
+          if (!raw) {
+            showToast(`槽 ${slotCopySrcIdx + 1} 目前是空的，沒有東西可複製`);
+            return;
+          }
+          try {
+            localStorage.setItem(slotKey(dst), raw);
+            if (dst === activeSlot && typeof switchSaveSlot === "function") {
+              switchSaveSlot(dst);
+            }
+            if (typeof renderSaveSlotsUI === "function") renderSaveSlotsUI();
+            if (slotCopyModal) slotCopyModal.classList.add("hidden");
+            showToast(`已將 槽 ${slotCopySrcIdx + 1} 複製到 槽 ${dst + 1}！`);
+          } catch (e) {
+            showToast("複製失敗，請確認儲存空間");
+          }
+        });
+        slotCopyDstRow.appendChild(b);
+      }
+    }
+
+    if (slotCopySrcRow) {
+      slotCopySrcRow.querySelectorAll("button[data-src]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          slotCopySrcIdx = Number(btn.dataset.src);
+          renderSlotCopyModal();
+        });
+      });
+    }
     const quickCopySlotBtn = document.getElementById("quickCopySlotBtn");
-    if (quickCopySlotBtn) {
-      quickCopySlotBtn.addEventListener("click", async () => {
-        if (typeof formatEditorExportText !== "function") {
-          const fallbackBtn = document.getElementById("editorExportBtn");
-          if (fallbackBtn) fallbackBtn.click();
+    if (quickCopySlotBtn && slotCopyModal) {
+      quickCopySlotBtn.addEventListener("click", () => {
+        saveState();
+        slotCopySrcIdx = typeof activeSlot === "number" ? activeSlot : 0;
+        renderSlotCopyModal();
+        slotCopyModal.classList.remove("hidden");
+      });
+    }
+    if (closeSlotCopyBtn && slotCopyModal) {
+      closeSlotCopyBtn.addEventListener("click", () => slotCopyModal.classList.add("hidden"));
+    }
+    if (slotCopyTextBtn) {
+      slotCopyTextBtn.addEventListener("click", async () => {
+        let out = "";
+        try {
+          if (typeof extractTileObjsFromCube === "function" && typeof formatEditorExportText === "function") {
+            out = formatEditorExportText(cubeSize, extractTileObjsFromCube(cubeSize));
+          } else if (typeof formatEditorExportText === "function") {
+            out = formatEditorExportText();
+          }
+        } catch (err) {
+          out = "";
+        }
+        if (!out) {
+          showToast("目前無法產生盤面文字");
           return;
         }
-        const out = formatEditorExportText();
-        if (!out) { showToast("目前無法產生盤面文字"); return; }
+        const finishCopied = () => {
+          if (slotCopyModal) slotCopyModal.classList.add("hidden");
+          showToast("已複製剪貼簿");
+        };
         try {
           if (navigator.clipboard && navigator.clipboard.writeText) {
             await navigator.clipboard.writeText(out);
-            showToast(`已複製槽 ${(typeof activeSlot !== "undefined" ? activeSlot + 1 : 1)} 盤面狀態文字！`);
+            finishCopied();
             return;
           }
         } catch (e) {}
+        // iOS 備援複製
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = out;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.top = "-9999px";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          ta.setSelectionRange(0, out.length);
+          const copied = document.execCommand("copy");
+          document.body.removeChild(ta);
+          if (copied) {
+            finishCopied();
+            return;
+          }
+        } catch (e) {}
+        if (slotCopyModal) slotCopyModal.classList.add("hidden");
         const fallbackBtn = document.getElementById("editorExportBtn");
         if (fallbackBtn) fallbackBtn.click();
+        else showToast("無法自動複製，請手動複製狀態文字");
       });
     }
 
