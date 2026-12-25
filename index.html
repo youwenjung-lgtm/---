@@ -1371,6 +1371,58 @@
       box-shadow: 0 22px 48px rgba(0, 0, 0, 0.72), 0 0 26px rgba(59, 130, 246, 0.28);
       border: 1px solid rgba(148, 163, 184, 0.38);
     }
+    /* 3D 魔方影片模式（六面同步・兩指自由旋轉縮放） */
+    #vpOverlay .vp-player-wrap.mode-3d-cube {
+      background: radial-gradient(circle at 50% 48%, #1e293b 0%, #020617 78%);
+    }
+    #vpOverlay .vp-cube-scene {
+      width: 100%;
+      height: 300px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 900px;
+      overflow: hidden;
+    }
+    #vpOverlay .vp-player-wrap.cinema-mode .vp-cube-scene {
+      height: 100%;
+      min-height: 320px;
+    }
+    #vpOverlay .vp-cube-box {
+      --vp-cube-size: 168px;
+      position: relative;
+      width: var(--vp-cube-size);
+      height: var(--vp-cube-size);
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+    #vpOverlay .vp-player-wrap.cinema-mode .vp-cube-box {
+      --vp-cube-size: 210px;
+    }
+    #vpOverlay .vp-cube-face {
+      position: absolute;
+      width: var(--vp-cube-size);
+      height: var(--vp-cube-size);
+      left: 0;
+      top: 0;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 2px solid rgba(148, 163, 184, 0.52);
+      background: #020617;
+      box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.45);
+      backface-visibility: visible;
+    }
+    #vpOverlay .vp-cube-face canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #vpOverlay .vp-cube-front  { transform: translateZ(calc(var(--vp-cube-size) / 2)); }
+    #vpOverlay .vp-cube-back   { transform: rotateY(180deg) translateZ(calc(var(--vp-cube-size) / 2)); }
+    #vpOverlay .vp-cube-right  { transform: rotateY(90deg) translateZ(calc(var(--vp-cube-size) / 2)); }
+    #vpOverlay .vp-cube-left   { transform: rotateY(-90deg) translateZ(calc(var(--vp-cube-size) / 2)); }
+    #vpOverlay .vp-cube-top    { transform: rotateX(90deg) translateZ(calc(var(--vp-cube-size) / 2)); }
+    #vpOverlay .vp-cube-bottom { transform: rotateX(-90deg) translateZ(calc(var(--vp-cube-size) / 2)); }
     #vpOverlay .vp-player-wrap.mode-3d-float .vp-stage::after {
       content: "";
       position: absolute;
@@ -2098,6 +2150,16 @@
           <div id="vpStage" class="vp-stage">
             <video id="vpVideo" playsinline webkit-playsinline class="hidden"></video>
             <canvas id="vp3dCanvas" class="hidden"></canvas>
+            <div id="vpCubeScene" class="vp-cube-scene hidden">
+              <div id="vpCubeBox" class="vp-cube-box">
+                <div class="vp-cube-face vp-cube-front"><canvas width="240" height="240"></canvas></div>
+                <div class="vp-cube-face vp-cube-back"><canvas width="240" height="240"></canvas></div>
+                <div class="vp-cube-face vp-cube-right"><canvas width="240" height="240"></canvas></div>
+                <div class="vp-cube-face vp-cube-left"><canvas width="240" height="240"></canvas></div>
+                <div class="vp-cube-face vp-cube-top"><canvas width="240" height="240"></canvas></div>
+                <div class="vp-cube-face vp-cube-bottom"><canvas width="240" height="240"></canvas></div>
+              </div>
+            </div>
           </div>
           <div id="vpCustomControls" class="vp-custom-controls hidden">
             <button type="button" id="vpPlayPauseBtn" class="vp-ctrl-btn" title="播放/暫停">▶</button>
@@ -2139,6 +2201,7 @@
               <option value="gyro">裸視：陀螺儀視差</option>
               <option value="depth">裸視：雙層景深懸浮</option>
               <option value="imax">裸視：弧面 IMAX</option>
+              <option value="cube">3D 魔方（兩指自由轉）</option>
               <option value="float">3D 懸浮（拖曳）</option>
               <option value="sbs">3D 左右雙眼（VR）</option>
               <option value="anaglyph">3D 紅藍立體</option>
@@ -7319,6 +7382,15 @@
       const video = document.getElementById("vpVideo");
       const canvas3d = document.getElementById("vp3dCanvas");
       const ctx3d = canvas3d.getContext("2d");
+      const cubeScene = document.getElementById("vpCubeScene");
+      const cubeBox = document.getElementById("vpCubeBox");
+      const cubeFaceCtxs = cubeBox ? Array.from(cubeBox.querySelectorAll("canvas")).map((c) => c.getContext("2d")) : [];
+      let cubeRotX = -18, cubeRotY = 28, cubeRotZ = 0, cubeScale = 1;
+      function applyCubeTransform() {
+        if (cubeBox) {
+          cubeBox.style.transform = `scale(${cubeScale.toFixed(3)}) rotateX(${cubeRotX.toFixed(1)}deg) rotateY(${cubeRotY.toFixed(1)}deg) rotateZ(${cubeRotZ.toFixed(1)}deg)`;
+        }
+      }
       const playerEmpty = document.getElementById("vpPlayerEmpty");
       const gestureLayer = document.getElementById("vpGestureLayer");
       const holdBadge = document.getElementById("vpHoldBadge");
@@ -7452,7 +7524,7 @@
       }
 
       function isCanvas3dMode(m) {
-        return m === "depth" || m === "imax" || m === "sbs" || m === "anaglyph";
+        return m === "depth" || m === "imax" || m === "sbs" || m === "anaglyph" || m === "cube";
       }
 
       function draw3dFrame() {
@@ -7463,7 +7535,21 @@
         const vw = video.videoWidth || 640;
         const vh = video.videoHeight || 360;
         if (vw > 0 && vh > 0 && video.readyState >= 2) {
-          if (mode3d === "depth") {
+          if (mode3d === "cube") {
+            const sz = 240;
+            if (offCanvas.width !== sz || offCanvas.height !== sz) {
+              offCanvas.width = sz;
+              offCanvas.height = sz;
+            }
+            // 以正方形裁切填滿魔方六面，畫面立體感最好
+            const side = Math.min(vw, vh);
+            const sx = (vw - side) / 2;
+            const sy = (vh - side) / 2;
+            offCtx.drawImage(video, sx, sy, side, side, 0, 0, sz, sz);
+            for (const fctx of cubeFaceCtxs) {
+              fctx.drawImage(offCanvas, 0, 0);
+            }
+          } else if (mode3d === "depth") {
             const cw = Math.min(720, vw);
             const ch = Math.round(cw * (vh / vw));
             if (canvas3d.width !== cw || canvas3d.height !== ch) {
@@ -7603,6 +7689,8 @@
         mode3d = nextMode;
         if (select3d) select3d.value = nextMode;
         playerWrap.classList.toggle("mode-3d-float", nextMode === "float" || nextMode === "gyro");
+        playerWrap.classList.toggle("mode-3d-cube", nextMode === "cube");
+        if (cubeScene) cubeScene.classList.toggle("hidden", nextMode !== "cube");
         quick3dBtn.classList.toggle("active", nextMode !== "2d");
         stop3dLoop();
 
@@ -7644,6 +7732,20 @@
             if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
           }
           if (announce) notify("已切換為：弧面 IMAX 影院");
+        } else if (nextMode === "cube") {
+          chip3d.textContent = "3D 魔方（兩指轉／縮放）";
+          chip3d.classList.remove("hidden");
+          canvas3d.classList.add("hidden");
+          stage.style.transform = "";
+          if (hasTrack) {
+            video.classList.add("hidden");
+            if (cubeScene) cubeScene.classList.remove("hidden");
+            applyCubeTransform();
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          } else if (cubeScene) {
+            cubeScene.classList.add("hidden");
+          }
+          if (announce) notify("已切換為：3D 魔方（單指或兩指自由旋轉／縮放，連點兩下重置）");
         } else if (nextMode === "float") {
           chip3d.textContent = "3D 懸浮（可拖曳）";
           chip3d.classList.remove("hidden");
@@ -7689,6 +7791,7 @@
           nowIndex.textContent = "0 / 0";
           video.classList.add("hidden");
           canvas3d.classList.add("hidden");
+          if (cubeScene) cubeScene.classList.add("hidden");
           stop3dLoop();
           gestureLayer.classList.add("hidden");
           customControls.classList.add("hidden");
@@ -7943,7 +8046,7 @@
 
       select3d.addEventListener("change", (e) => apply3dMode(e.target.value, true));
       quick3dBtn.addEventListener("click", () => {
-        const order = ["2d", "gyro", "depth", "imax", "float", "sbs", "anaglyph"];
+        const order = ["2d", "cube", "gyro", "depth", "imax", "float", "sbs", "anaglyph"];
         const next = order[(order.indexOf(mode3d) + 1) % order.length];
         apply3dMode(next, true);
       });
@@ -7989,27 +8092,66 @@
         }, 1000);
       });
 
-      // 手勢層：輕點播放/暫停、長按暫停放開繼續；3D 懸浮模式下可單指拖曳轉動視角
+      // 手勢層：輕點播放/暫停、長按暫停放開繼續；3D 模式可拖曳；魔方模式支援兩指 360° 旋轉、轉圈、縮放與雙擊重置
       let holdTimer = null;
       let isHoldingPause = false;
       let wasPlayingBeforeHold = false;
       let pointerDownActive = false;
       let startX = 0, startY = 0, startTiltX = 0, startTiltY = 0, isDragging3d = false;
+      let lastTapTime = 0;
+      const activePointers = new Map();
+      let multiStartDist = 0, multiStartAngle = 0, multiStartMidX = 0, multiStartMidY = 0;
+      let multiStartScale = 1, multiStartRotX = -18, multiStartRotY = 28, multiStartRotZ = 0;
+      let cubeStartRotX = -18, cubeStartRotY = 28;
+      let multiGestureUsed = false;
+
+      function getPairStats() {
+        const pts = Array.from(activePointers.values());
+        const dx = pts[1].x - pts[0].x;
+        const dy = pts[1].y - pts[0].y;
+        return {
+          dist: Math.hypot(dx, dy) || 1,
+          angle: Math.atan2(dy, dx) * (180 / Math.PI),
+          midX: (pts[0].x + pts[1].x) / 2,
+          midY: (pts[0].y + pts[1].y) / 2
+        };
+      }
 
       gestureLayer.addEventListener("contextmenu", (e) => e.preventDefault());
       gestureLayer.addEventListener("pointerdown", (e) => {
         if (tracks.length === 0) return;
         e.preventDefault();
         try { gestureLayer.setPointerCapture(e.pointerId); } catch (err) {}
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size >= 2) {
+          clearTimeout(holdTimer);
+          isDragging3d = true;
+          multiGestureUsed = true;
+          const st = getPairStats();
+          multiStartDist = st.dist;
+          multiStartAngle = st.angle;
+          multiStartMidX = st.midX;
+          multiStartMidY = st.midY;
+          multiStartScale = cubeScale;
+          multiStartRotX = cubeRotX;
+          multiStartRotY = cubeRotY;
+          multiStartRotZ = cubeRotZ;
+          return;
+        }
+
         pointerDownActive = true;
         isDragging3d = false;
+        multiGestureUsed = false;
         startX = e.clientX;
         startY = e.clientY;
         startTiltX = tiltX;
         startTiltY = tiltY;
+        cubeStartRotX = cubeRotX;
+        cubeStartRotY = cubeRotY;
         clearTimeout(holdTimer);
         holdTimer = setTimeout(() => {
-          if (pointerDownActive && !isDragging3d && !video.paused) {
+          if (pointerDownActive && !isDragging3d && activePointers.size === 1 && !video.paused) {
             wasPlayingBeforeHold = true;
             isHoldingPause = true;
             video.pause();
@@ -8019,7 +8161,22 @@
       });
 
       gestureLayer.addEventListener("pointermove", (e) => {
-        if (!pointerDownActive || (mode3d !== "float" && mode3d !== "gyro" && mode3d !== "depth")) return;
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        // 兩指自由旋轉／轉圈／縮放（魔方模式）
+        if (activePointers.size >= 2 && mode3d === "cube") {
+          const st = getPairStats();
+          cubeRotY = multiStartRotY + (st.midX - multiStartMidX) * 0.6;
+          cubeRotX = multiStartRotX - (st.midY - multiStartMidY) * 0.6;
+          cubeRotZ = multiStartRotZ + (st.angle - multiStartAngle);
+          cubeScale = Math.max(0.55, Math.min(2.1, multiStartScale * (st.dist / multiStartDist)));
+          applyCubeTransform();
+          return;
+        }
+
+        if (!pointerDownActive) return;
+        if (mode3d !== "float" && mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "cube") return;
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
         if (!isDragging3d && Math.hypot(dx, dy) > 8) {
@@ -8027,17 +8184,29 @@
           clearTimeout(holdTimer);
         }
         if (isDragging3d) {
-          tiltY = Math.max(-32, Math.min(32, startTiltY + dx * 0.22));
-          tiltX = Math.max(-22, Math.min(22, startTiltX - dy * 0.22));
-          if (mode3d === "float" || mode3d === "gyro") applyStageTilt();
+          if (mode3d === "cube") {
+            cubeRotY = cubeStartRotY + dx * 0.55;
+            cubeRotX = cubeStartRotX - dy * 0.55;
+            applyCubeTransform();
+          } else {
+            tiltY = Math.max(-32, Math.min(32, startTiltY + dx * 0.22));
+            tiltX = Math.max(-22, Math.min(22, startTiltX - dy * 0.22));
+            if (mode3d === "float" || mode3d === "gyro") applyStageTilt();
+          }
         }
       });
 
-      function releaseGesture(isTapAllowed) {
+      function releaseGesture(pointerId, isTapAllowed) {
+        activePointers.delete(pointerId);
+        if (activePointers.size > 0) return;
+
+        const wasMulti = multiGestureUsed;
+        multiGestureUsed = false;
         if (!pointerDownActive) return;
         pointerDownActive = false;
         clearTimeout(holdTimer);
-        if (isDragging3d) {
+
+        if (isDragging3d || wasMulti) {
           isDragging3d = false;
           return;
         }
@@ -8049,12 +8218,23 @@
             video.play().catch(() => {});
           }
         } else if (isTapAllowed) {
+          if (mode3d === "cube") {
+            const now = Date.now();
+            if (now - lastTapTime < 280) {
+              cubeRotX = -18; cubeRotY = 28; cubeRotZ = 0; cubeScale = 1;
+              applyCubeTransform();
+              notify("已重置 3D 魔方視角");
+              lastTapTime = 0;
+              return;
+            }
+            lastTapTime = now;
+          }
           if (video.paused) video.play().catch(() => {});
           else video.pause();
         }
       }
-      gestureLayer.addEventListener("pointerup", () => releaseGesture(true));
-      gestureLayer.addEventListener("pointercancel", () => releaseGesture(false));
+      gestureLayer.addEventListener("pointerup", (e) => releaseGesture(e.pointerId, true));
+      gestureLayer.addEventListener("pointercancel", (e) => releaseGesture(e.pointerId, false));
 
       video.addEventListener("play", () => {
         if (isAppBackgrounded || document.hidden || overlay.classList.contains("hidden")) {
