@@ -1368,8 +1368,16 @@
     #vpOverlay .vp-player-wrap.mode-3d-float .vp-stage {
       border-radius: 12px;
       overflow: hidden;
-      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.72), 0 0 26px rgba(59, 130, 246, 0.25);
-      border: 1px solid rgba(148, 163, 184, 0.35);
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.72), 0 0 26px rgba(59, 130, 246, 0.28);
+      border: 1px solid rgba(148, 163, 184, 0.38);
+    }
+    #vpOverlay .vp-player-wrap.mode-3d-float .vp-stage::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at var(--vp-glare-x, 50%) var(--vp-glare-y, 35%), rgba(255, 255, 255, 0.14), transparent 58%);
+      mix-blend-mode: screen;
     }
     #vpOverlay .vp-player-wrap.cinema-mode {
       position: fixed;
@@ -2128,7 +2136,10 @@
             <span>🕶 3D</span>
             <select id="vp3dSelect" class="vp-select-dark">
               <option value="2d" selected>關閉（2D）</option>
-              <option value="float">3D 懸浮視角</option>
+              <option value="gyro">裸視：陀螺儀視差</option>
+              <option value="depth">裸視：雙層景深懸浮</option>
+              <option value="imax">裸視：弧面 IMAX</option>
+              <option value="float">3D 懸浮（拖曳）</option>
               <option value="sbs">3D 左右雙眼（VR）</option>
               <option value="anaglyph">3D 紅藍立體</option>
             </select>
@@ -7389,23 +7400,157 @@
         }
       }
 
+      let gyroListening = false;
+      let targetTiltX = -5;
+      let targetTiltY = 8;
+
+      function onDeviceOrient(e) {
+        if (overlay.classList.contains("hidden")) return;
+        if (mode3d !== "gyro" && mode3d !== "depth") return;
+        const g = typeof e.gamma === "number" ? e.gamma : 0; // 左右傾斜 -90..90
+        const b = typeof e.beta === "number" ? e.beta : 45;  // 前後傾斜
+        const clampedY = Math.max(-24, Math.min(24, g * 0.65));
+        const clampedX = Math.max(-18, Math.min(18, -(b - 48) * 0.45));
+        targetTiltY = clampedY;
+        targetTiltX = clampedX;
+        tiltY += (targetTiltY - tiltY) * 0.18;
+        tiltX += (targetTiltX - tiltX) * 0.18;
+        if (mode3d === "gyro") applyStageTilt();
+      }
+
+      async function ensureGyroPermission(announceFail = false) {
+        if (gyroListening) return true;
+        try {
+          if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+            const res = await DeviceOrientationEvent.requestPermission();
+            if (res !== "granted") {
+              if (announceFail) notify("未授權動作感測，改用單指拖曳旋轉視角");
+              return false;
+            }
+          }
+          if (typeof window.DeviceOrientationEvent !== "undefined") {
+            window.addEventListener("deviceorientation", onDeviceOrient, true);
+            gyroListening = true;
+            return true;
+          }
+        } catch (err) {
+          if (announceFail) notify("無法啟用陀螺儀，改用單指拖曳旋轉視角");
+        }
+        return false;
+      }
+
       function applyStageTilt() {
-        if (mode3d === "float") {
+        if (mode3d === "float" || mode3d === "gyro") {
           stage.style.transform = `rotateX(${tiltX.toFixed(1)}deg) rotateY(${tiltY.toFixed(1)}deg)`;
+          const gx = 50 + tiltY * 1.4;
+          const gy = 45 - tiltX * 1.6;
+          stage.style.setProperty("--vp-glare-x", `${gx.toFixed(1)}%`);
+          stage.style.setProperty("--vp-glare-y", `${gy.toFixed(1)}%`);
         } else {
           stage.style.transform = "";
         }
       }
 
+      function isCanvas3dMode(m) {
+        return m === "depth" || m === "imax" || m === "sbs" || m === "anaglyph";
+      }
+
       function draw3dFrame() {
-        if (overlay.classList.contains("hidden") || (mode3d !== "sbs" && mode3d !== "anaglyph")) {
+        if (overlay.classList.contains("hidden") || !isCanvas3dMode(mode3d)) {
           stop3dLoop();
           return;
         }
         const vw = video.videoWidth || 640;
         const vh = video.videoHeight || 360;
         if (vw > 0 && vh > 0 && video.readyState >= 2) {
-          if (mode3d === "sbs") {
+          if (mode3d === "depth") {
+            const cw = Math.min(720, vw);
+            const ch = Math.round(cw * (vh / vw));
+            if (canvas3d.width !== cw || canvas3d.height !== ch) {
+              canvas3d.width = cw;
+              canvas3d.height = ch;
+            }
+            // 平滑更新傾角（支援陀螺儀或手指拖曳）
+            const px = Math.max(-18, Math.min(18, tiltY * 0.65));
+            const py = Math.max(-14, Math.min(14, -tiltX * 0.65));
+
+            ctx3d.clearRect(0, 0, cw, ch);
+            ctx3d.fillStyle = "#020617";
+            ctx3d.fillRect(0, 0, cw, ch);
+
+            // 背景層：放大模糊、反方向視差移動
+            ctx3d.save();
+            ctx3d.filter = "blur(10px) brightness(0.55) saturate(1.15)";
+            const bgScale = 1.18;
+            const bw = cw * bgScale;
+            const bh = ch * bgScale;
+            ctx3d.drawImage(video, (cw - bw) / 2 - px * 1.15, (ch - bh) / 2 - py * 1.15, bw, bh);
+            ctx3d.restore();
+
+            // 前景層：微縮清晰主畫面＋深邃陰影＋同方向浮出視差
+            const fgScale = 0.84;
+            const fw = cw * fgScale;
+            const fh = ch * fgScale;
+            const fx = (cw - fw) / 2 + px * 0.85;
+            const fy = (ch - fh) / 2 + py * 0.85;
+            ctx3d.save();
+            ctx3d.shadowColor = "rgba(0,0,0,0.78)";
+            ctx3d.shadowBlur = 24;
+            ctx3d.shadowOffsetX = -px * 0.45;
+            ctx3d.shadowOffsetY = 10 - py * 0.35;
+            ctx3d.fillStyle = "#000000";
+            ctx3d.fillRect(fx, fy, fw, fh);
+            ctx3d.restore();
+
+            ctx3d.drawImage(video, fx, fy, fw, fh);
+            ctx3d.strokeStyle = "rgba(255,255,255,0.22)";
+            ctx3d.lineWidth = 1.5;
+            ctx3d.strokeRect(fx, fy, fw, fh);
+          } else if (mode3d === "imax") {
+            const cw = Math.min(720, vw);
+            const ch = Math.round(cw * (vh / vw) * 1.06);
+            if (canvas3d.width !== cw || canvas3d.height !== ch) {
+              canvas3d.width = cw;
+              canvas3d.height = ch;
+            }
+            ctx3d.fillStyle = "#030712";
+            ctx3d.fillRect(0, 0, cw, ch);
+
+            // 影廳環境微光
+            ctx3d.save();
+            ctx3d.globalAlpha = 0.28;
+            ctx3d.filter = "blur(18px)";
+            ctx3d.drawImage(video, 0, 0, cw, ch);
+            ctx3d.restore();
+
+            // 弧面 IMAX 切片繪製（兩側略高、中央微凹，產生曲面影院縱深）
+            const slices = 28;
+            const marginX = cw * 0.04;
+            const baseW = cw - marginX * 2;
+            const maxH = ch * 0.88;
+            const centerCurve = ch * 0.095;
+            for (let i = 0; i < slices; i++) {
+              const t0 = i / slices;
+              const t1 = (i + 1) / slices;
+              const tm = (t0 + t1) / 2;
+              const u = (tm - 0.5) * 2; // -1..1
+              const arch = u * u; // 0 中央, 1 兩側
+              const sh = maxH - (1 - arch) * centerCurve;
+              const dy = (ch - sh) / 2;
+              const sx = t0 * vw;
+              const sw = Math.max(1, vw / slices + 0.6);
+              const dx = marginX + t0 * baseW;
+              const dw = baseW / slices + 0.8;
+              ctx3d.drawImage(video, sx, 0, sw, vh, dx, dy, dw, sh);
+            }
+
+            // 影廳暗角加強縱深感
+            const vig = ctx3d.createRadialGradient(cw / 2, ch / 2, cw * 0.25, cw / 2, ch / 2, cw * 0.68);
+            vig.addColorStop(0, "rgba(0,0,0,0)");
+            vig.addColorStop(1, "rgba(0,0,0,0.48)");
+            ctx3d.fillStyle = vig;
+            ctx3d.fillRect(0, 0, cw, ch);
+          } else if (mode3d === "sbs") {
             const cw = Math.min(960, vw * 2);
             const ch = Math.round((cw / 2) * (vh / vw));
             if (canvas3d.width !== cw || canvas3d.height !== ch) {
@@ -7416,9 +7561,7 @@
             const shift = Math.max(2, Math.round(vw * 0.012));
             ctx3d.fillStyle = "#000000";
             ctx3d.fillRect(0, 0, cw, ch);
-            // Left eye (slight crop right)
             ctx3d.drawImage(video, shift, 0, vw - shift, vh, 0, 0, halfW - 1, ch);
-            // Right eye (slight crop left)
             ctx3d.drawImage(video, 0, 0, vw - shift, vh, halfW + 1, 0, halfW - 1, ch);
           } else if (mode3d === "anaglyph") {
             const cw = Math.min(640, vw);
@@ -7434,7 +7577,6 @@
             ctx3d.fillStyle = "#000000";
             ctx3d.fillRect(0, 0, cw, ch);
 
-            // Red channel (left eye shifted right)
             offCtx.globalCompositeOperation = "source-over";
             offCtx.clearRect(0, 0, cw, ch);
             offCtx.drawImage(video, 0, 0, cw, ch);
@@ -7443,7 +7585,6 @@
             offCtx.fillRect(0, 0, cw, ch);
             ctx3d.drawImage(offCanvas, -sep, 0);
 
-            // Cyan channel (right eye shifted left)
             offCtx.globalCompositeOperation = "source-over";
             offCtx.clearRect(0, 0, cw, ch);
             offCtx.drawImage(video, 0, 0, cw, ch);
@@ -7461,7 +7602,7 @@
       function apply3dMode(nextMode, announce = true) {
         mode3d = nextMode;
         if (select3d) select3d.value = nextMode;
-        playerWrap.classList.toggle("mode-3d-float", nextMode === "float");
+        playerWrap.classList.toggle("mode-3d-float", nextMode === "float" || nextMode === "gyro");
         quick3dBtn.classList.toggle("active", nextMode !== "2d");
         stop3dLoop();
 
@@ -7472,6 +7613,37 @@
           if (hasTrack) video.classList.remove("hidden");
           stage.style.transform = "";
           if (announce) notify("3D 模式已關閉（2D 原畫質）");
+        } else if (nextMode === "gyro") {
+          chip3d.textContent = "裸視・陀螺儀視差";
+          chip3d.classList.remove("hidden");
+          canvas3d.classList.add("hidden");
+          if (hasTrack) video.classList.remove("hidden");
+          tiltX = -4;
+          tiltY = 8;
+          applyStageTilt();
+          ensureGyroPermission(announce);
+          if (announce) notify("已切換為：陀螺儀裸視視差（傾斜手機即可體驗）");
+        } else if (nextMode === "depth") {
+          chip3d.textContent = "裸視・雙層景深懸浮";
+          chip3d.classList.remove("hidden");
+          stage.style.transform = "";
+          ensureGyroPermission(false);
+          if (hasTrack) {
+            video.classList.add("hidden");
+            canvas3d.classList.remove("hidden");
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          }
+          if (announce) notify("已切換為：雙層景深懸浮（傾斜或拖曳皆可）");
+        } else if (nextMode === "imax") {
+          chip3d.textContent = "裸視・弧面 IMAX";
+          chip3d.classList.remove("hidden");
+          stage.style.transform = "";
+          if (hasTrack) {
+            video.classList.add("hidden");
+            canvas3d.classList.remove("hidden");
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          }
+          if (announce) notify("已切換為：弧面 IMAX 影院");
         } else if (nextMode === "float") {
           chip3d.textContent = "3D 懸浮（可拖曳）";
           chip3d.classList.remove("hidden");
@@ -7612,7 +7784,7 @@
         muteBtn.textContent = video.muted ? "🔇" : "🔊";
         overlay.classList.remove("hidden");
         document.body.classList.add("modal-open");
-        if ((mode3d === "sbs" || mode3d === "anaglyph") && tracks.length > 0 && currentIndex >= 0) {
+        if (isCanvas3dMode(mode3d) && tracks.length > 0 && currentIndex >= 0) {
           stop3dLoop();
           raf3dId = requestAnimationFrame(draw3dFrame);
         }
@@ -7771,7 +7943,7 @@
 
       select3d.addEventListener("change", (e) => apply3dMode(e.target.value, true));
       quick3dBtn.addEventListener("click", () => {
-        const order = ["2d", "float", "sbs", "anaglyph"];
+        const order = ["2d", "gyro", "depth", "imax", "float", "sbs", "anaglyph"];
         const next = order[(order.indexOf(mode3d) + 1) % order.length];
         apply3dMode(next, true);
       });
@@ -7847,7 +8019,7 @@
       });
 
       gestureLayer.addEventListener("pointermove", (e) => {
-        if (!pointerDownActive || mode3d !== "float") return;
+        if (!pointerDownActive || (mode3d !== "float" && mode3d !== "gyro" && mode3d !== "depth")) return;
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
         if (!isDragging3d && Math.hypot(dx, dy) > 8) {
@@ -7857,7 +8029,7 @@
         if (isDragging3d) {
           tiltY = Math.max(-32, Math.min(32, startTiltY + dx * 0.22));
           tiltX = Math.max(-22, Math.min(22, startTiltX - dy * 0.22));
-          applyStageTilt();
+          if (mode3d === "float" || mode3d === "gyro") applyStageTilt();
         }
       });
 
