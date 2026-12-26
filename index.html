@@ -1423,6 +1423,68 @@
     #vpOverlay .vp-cube-left   { transform: rotateY(-90deg) translateZ(calc(var(--vp-cube-size) / 2)); }
     #vpOverlay .vp-cube-top    { transform: rotateX(90deg) translateZ(calc(var(--vp-cube-size) / 2)); }
     #vpOverlay .vp-cube-bottom { transform: rotateX(-90deg) translateZ(calc(var(--vp-cube-size) / 2)); }
+    /* 3D 金字塔影片模式（四面三角形＋底面正方形・兩指自由旋轉縮放） */
+    #vpOverlay .vp-player-wrap.mode-3d-pyr3d {
+      background: radial-gradient(circle at 50% 50%, #1e293b 0%, #020617 78%);
+    }
+    #vpOverlay .vp-pyr3d-scene {
+      width: 100%;
+      height: 300px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 900px;
+      overflow: hidden;
+    }
+    #vpOverlay .vp-player-wrap.cinema-mode .vp-pyr3d-scene {
+      height: 100%;
+      min-height: 320px;
+    }
+    #vpOverlay .vp-pyr3d-box {
+      --p-s: 176px;
+      --p-h: calc(var(--p-s) * 0.866025);
+      position: relative;
+      width: var(--p-s);
+      height: var(--p-s);
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+    #vpOverlay .vp-player-wrap.cinema-mode .vp-pyr3d-box {
+      --p-s: 214px;
+    }
+    #vpOverlay .vp-pyr3d-face {
+      position: absolute;
+      width: var(--p-s);
+      height: var(--p-s);
+      left: 0;
+      top: 0;
+      transform-origin: 50% 100%;
+      clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+      background: #020617;
+      overflow: hidden;
+      backface-visibility: visible;
+    }
+    #vpOverlay .vp-pyr3d-face canvas,
+    #vpOverlay .vp-pyr3d-base canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #vpOverlay .vp-pyr3d-front { transform: translateY(calc(var(--p-h) / 2 - var(--p-s) / 2)) translateZ(calc(var(--p-s) / 2)) rotateX(30deg); }
+    #vpOverlay .vp-pyr3d-right { transform: translateY(calc(var(--p-h) / 2 - var(--p-s) / 2)) rotateY(90deg) translateZ(calc(var(--p-s) / 2)) rotateX(30deg); }
+    #vpOverlay .vp-pyr3d-back  { transform: translateY(calc(var(--p-h) / 2 - var(--p-s) / 2)) rotateY(180deg) translateZ(calc(var(--p-s) / 2)) rotateX(30deg); }
+    #vpOverlay .vp-pyr3d-left  { transform: translateY(calc(var(--p-h) / 2 - var(--p-s) / 2)) rotateY(-90deg) translateZ(calc(var(--p-s) / 2)) rotateX(30deg); }
+    #vpOverlay .vp-pyr3d-base {
+      position: absolute;
+      width: var(--p-s);
+      height: var(--p-s);
+      left: 0;
+      top: 0;
+      border: 2px solid rgba(148, 163, 184, 0.52);
+      background: #020617;
+      transform: translateY(calc(var(--p-h) / 2)) rotateX(-90deg);
+      backface-visibility: visible;
+    }
     #vpOverlay .vp-player-wrap.mode-3d-float .vp-stage::after {
       content: "";
       position: absolute;
@@ -2160,6 +2222,15 @@
                 <div class="vp-cube-face vp-cube-bottom"><canvas width="240" height="240"></canvas></div>
               </div>
             </div>
+            <div id="vpPyr3dScene" class="vp-pyr3d-scene hidden">
+              <div id="vpPyr3dBox" class="vp-pyr3d-box">
+                <div class="vp-pyr3d-face vp-pyr3d-front"><canvas width="240" height="240"></canvas></div>
+                <div class="vp-pyr3d-face vp-pyr3d-right"><canvas width="240" height="240"></canvas></div>
+                <div class="vp-pyr3d-face vp-pyr3d-back"><canvas width="240" height="240"></canvas></div>
+                <div class="vp-pyr3d-face vp-pyr3d-left"><canvas width="240" height="240"></canvas></div>
+                <div class="vp-pyr3d-base"><canvas width="240" height="240"></canvas></div>
+              </div>
+            </div>
           </div>
           <div id="vpCustomControls" class="vp-custom-controls hidden">
             <button type="button" id="vpPlayPauseBtn" class="vp-ctrl-btn" title="播放/暫停">▶</button>
@@ -2207,6 +2278,7 @@
               <option value="kaleido">裸視：萬花筒對稱投影</option>
               <option value="cross">裸視：交叉視法（Cross-view）</option>
               <option value="cube">3D 魔方（兩指自由轉）</option>
+              <option value="pyr3d">3D 金字塔（兩指自由轉）</option>
               <option value="float">3D 懸浮（拖曳）</option>
               <option value="sbs">3D 左右雙眼（VR）</option>
               <option value="anaglyph">3D 紅藍立體</option>
@@ -7401,10 +7473,13 @@
       const cubeBox = document.getElementById("vpCubeBox");
       const cubeFaceCtxs = cubeBox ? Array.from(cubeBox.querySelectorAll("canvas")).map((c) => c.getContext("2d")) : [];
       let cubeRotX = -18, cubeRotY = 28, cubeRotZ = 0, cubeScale = 1;
+      const pyr3dScene = document.getElementById("vpPyr3dScene");
+      const pyr3dBox = document.getElementById("vpPyr3dBox");
+      const pyr3dFaceCtxs = pyr3dBox ? Array.from(pyr3dBox.querySelectorAll("canvas")).map((c) => c.getContext("2d")) : [];
       function applyCubeTransform() {
-        if (cubeBox) {
-          cubeBox.style.transform = `scale(${cubeScale.toFixed(3)}) rotateX(${cubeRotX.toFixed(1)}deg) rotateY(${cubeRotY.toFixed(1)}deg) rotateZ(${cubeRotZ.toFixed(1)}deg)`;
-        }
+        const tf = `scale(${cubeScale.toFixed(3)}) rotateX(${cubeRotX.toFixed(1)}deg) rotateY(${cubeRotY.toFixed(1)}deg) rotateZ(${cubeRotZ.toFixed(1)}deg)`;
+        if (cubeBox) cubeBox.style.transform = tf;
+        if (pyr3dBox) pyr3dBox.style.transform = tf;
       }
       const playerEmpty = document.getElementById("vpPlayerEmpty");
       const gestureLayer = document.getElementById("vpGestureLayer");
@@ -7626,7 +7701,7 @@
       }
 
       function isCanvas3dMode(m) {
-        return m === "depth" || m === "imax" || m === "contour" || m === "dots" || m === "pyramid" || m === "kaleido" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube";
+        return m === "depth" || m === "imax" || m === "contour" || m === "dots" || m === "pyramid" || m === "kaleido" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube" || m === "pyr3d";
       }
 
       function draw3dFrame() {
@@ -7637,7 +7712,37 @@
         const vw = video.videoWidth || 640;
         const vh = video.videoHeight || 360;
         if (vw > 0 && vh > 0 && video.readyState >= 2) {
-          if (mode3d === "cube") {
+          if (mode3d === "cube" || mode3d === "pyr3d") {
+            const sz = 240;
+            if (offCanvas.width !== sz || offCanvas.height !== sz) {
+              offCanvas.width = sz;
+              offCanvas.height = sz;
+            }
+            const side = Math.min(vw, vh);
+            const sx = (vw - side) / 2;
+            const sy = (vh - side) / 2;
+            offCtx.drawImage(video, sx, sy, side, side, 0, 0, sz, sz);
+            const ctxList = mode3d === "cube" ? cubeFaceCtxs : pyr3dFaceCtxs;
+            for (const fctx of ctxList) {
+              fctx.drawImage(offCanvas, 0, 0);
+            }
+            if (mode3d === "pyr3d") {
+              // 為四個三角側邊畫上微細邊框線，立體稜線更清晰
+              for (let fi = 0; fi < Math.min(4, ctxList.length); fi++) {
+                const fc = ctxList[fi];
+                fc.save();
+                fc.strokeStyle = "rgba(186, 230, 253, 0.55)";
+                fc.lineWidth = 3;
+                fc.beginPath();
+                fc.moveTo(sz / 2, 1);
+                fc.lineTo(1, sz - 1);
+                fc.lineTo(sz - 1, sz - 1);
+                fc.closePath();
+                fc.stroke();
+                fc.restore();
+              }
+            }
+          } else if (false) {
             const sz = 240;
             if (offCanvas.width !== sz || offCanvas.height !== sz) {
               offCanvas.width = sz;
@@ -7995,7 +8100,9 @@
         if (select3d) select3d.value = nextMode;
         playerWrap.classList.toggle("mode-3d-float", nextMode === "float" || nextMode === "gyro");
         playerWrap.classList.toggle("mode-3d-cube", nextMode === "cube");
+        playerWrap.classList.toggle("mode-3d-pyr3d", nextMode === "pyr3d");
         if (cubeScene) cubeScene.classList.toggle("hidden", nextMode !== "cube");
+        if (pyr3dScene) pyr3dScene.classList.toggle("hidden", nextMode !== "pyr3d");
         if (pyramidRow) pyramidRow.classList.toggle("hidden", nextMode !== "pyramid");
         quick3dBtn.classList.toggle("active", nextMode !== "2d");
         stop3dLoop();
@@ -8052,6 +8159,20 @@
             cubeScene.classList.add("hidden");
           }
           if (announce) notify("已切換為：3D 魔方（單指或兩指自由旋轉／縮放，連點兩下重置）");
+        } else if (nextMode === "pyr3d") {
+          chip3d.textContent = "3D 金字塔（兩指轉／縮放）";
+          chip3d.classList.remove("hidden");
+          canvas3d.classList.add("hidden");
+          stage.style.transform = "";
+          if (hasTrack) {
+            video.classList.add("hidden");
+            if (pyr3dScene) pyr3dScene.classList.remove("hidden");
+            applyCubeTransform();
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          } else if (pyr3dScene) {
+            pyr3dScene.classList.add("hidden");
+          }
+          if (announce) notify("已切換為：3D 金字塔（單指或兩指自由旋轉／縮放，連點兩下重置）");
         } else if (nextMode === "float") {
           chip3d.textContent = "3D 懸浮（可拖曳）";
           chip3d.classList.remove("hidden");
@@ -8151,6 +8272,7 @@
           video.classList.add("hidden");
           canvas3d.classList.add("hidden");
           if (cubeScene) cubeScene.classList.add("hidden");
+          if (pyr3dScene) pyr3dScene.classList.add("hidden");
           stop3dLoop();
           gestureLayer.classList.add("hidden");
           customControls.classList.add("hidden");
@@ -8407,7 +8529,7 @@
 
       select3d.addEventListener("change", (e) => apply3dMode(e.target.value, true));
       quick3dBtn.addEventListener("click", () => {
-        const order = ["2d", "cube", "gyro", "depth", "imax", "contour", "dots", "pyramid", "kaleido", "cross", "float", "sbs", "anaglyph"];
+        const order = ["2d", "cube", "pyr3d", "gyro", "depth", "imax", "contour", "dots", "pyramid", "kaleido", "cross", "float", "sbs", "anaglyph"];
         const next = order[(order.indexOf(mode3d) + 1) % order.length];
         apply3dMode(next, true);
       });
@@ -8526,7 +8648,7 @@
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         // 兩指自由旋轉／轉圈／縮放（魔方模式）
-        if (activePointers.size >= 2 && mode3d === "cube") {
+        if (activePointers.size >= 2 && (mode3d === "cube" || mode3d === "pyr3d")) {
           const st = getPairStats();
           cubeRotY = multiStartRotY + (st.midX - multiStartMidX) * 0.6;
           cubeRotX = multiStartRotX - (st.midY - multiStartMidY) * 0.6;
@@ -8537,7 +8659,7 @@
         }
 
         if (!pointerDownActive) return;
-        if (mode3d !== "float" && mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "contour" && mode3d !== "dots" && mode3d !== "kaleido" && mode3d !== "cube") return;
+        if (mode3d !== "float" && mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "contour" && mode3d !== "dots" && mode3d !== "kaleido" && mode3d !== "cube" && mode3d !== "pyr3d") return;
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
         if (!isDragging3d && Math.hypot(dx, dy) > 8) {
@@ -8545,7 +8667,7 @@
           clearTimeout(holdTimer);
         }
         if (isDragging3d) {
-          if (mode3d === "cube") {
+          if (mode3d === "cube" || mode3d === "pyr3d") {
             cubeRotY = cubeStartRotY + dx * 0.55;
             cubeRotX = cubeStartRotX - dy * 0.55;
             applyCubeTransform();
@@ -8579,7 +8701,7 @@
             video.play().catch(() => {});
           }
         } else if (isTapAllowed) {
-          if (mode3d === "cube") {
+          if (mode3d === "cube" || mode3d === "pyr3d") {
             const now = Date.now();
             if (now - lastTapTime < 280) {
               cubeRotX = -18; cubeRotY = 28; cubeRotZ = 0; cubeScale = 1;
