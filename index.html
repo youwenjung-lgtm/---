@@ -2201,6 +2201,8 @@
               <option value="gyro">裸視：陀螺儀視差</option>
               <option value="depth">裸視：雙層景深懸浮</option>
               <option value="imax">裸視：弧面 IMAX</option>
+              <option value="split">裸視：破框白線（Split-Depth）</option>
+              <option value="cross">裸視：交叉視法（Cross-view）</option>
               <option value="cube">3D 魔方（兩指自由轉）</option>
               <option value="float">3D 懸浮（拖曳）</option>
               <option value="sbs">3D 左右雙眼（VR）</option>
@@ -7524,7 +7526,7 @@
       }
 
       function isCanvas3dMode(m) {
-        return m === "depth" || m === "imax" || m === "sbs" || m === "anaglyph" || m === "cube";
+        return m === "depth" || m === "imax" || m === "split" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube";
       }
 
       function draw3dFrame() {
@@ -7636,6 +7638,54 @@
             vig.addColorStop(1, "rgba(0,0,0,0.48)");
             ctx3d.fillStyle = vig;
             ctx3d.fillRect(0, 0, cw, ch);
+          } else if (mode3d === "split") {
+            const cw = Math.min(720, vw);
+            const ch = Math.round(cw * (vh / vw));
+            if (canvas3d.width !== cw || canvas3d.height !== ch) {
+              canvas3d.width = cw;
+              canvas3d.height = ch;
+            }
+            ctx3d.clearRect(0, 0, cw, ch);
+            ctx3d.drawImage(video, 0, 0, cw, ch);
+
+            // 左右兩側微暗、中央微亮強化前後景深
+            const sideW = cw * 0.27;
+            ctx3d.fillStyle = "rgba(0,0,0,0.18)";
+            ctx3d.fillRect(0, 0, sideW, ch);
+            ctx3d.fillRect(cw - sideW, 0, sideW, ch);
+
+            // 兩條純白破框直線（窗框錯覺）
+            const barW = Math.max(6, Math.round(cw * 0.016));
+            const xL = Math.round(cw * 0.27 - barW / 2);
+            const xR = Math.round(cw * 0.73 - barW / 2);
+            ctx3d.save();
+            ctx3d.shadowColor = "rgba(0,0,0,0.55)";
+            ctx3d.shadowBlur = 10;
+            ctx3d.fillStyle = "#ffffff";
+            ctx3d.fillRect(xL, 0, barW, ch);
+            ctx3d.fillRect(xR, 0, barW, ch);
+            ctx3d.restore();
+          } else if (mode3d === "cross") {
+            const cw = Math.min(960, vw * 2);
+            const ch = Math.round((cw / 2) * (vh / vw)) + 18;
+            if (canvas3d.width !== cw || canvas3d.height !== ch) {
+              canvas3d.width = cw;
+              canvas3d.height = ch;
+            }
+            const halfW = cw / 2;
+            const vhDraw = ch - 18;
+            const shift = Math.max(2, Math.round(vw * 0.014));
+            ctx3d.fillStyle = "#000000";
+            ctx3d.fillRect(0, 0, cw, ch);
+            // 交叉視法：右眼放左邊、左眼放右邊
+            ctx3d.drawImage(video, 0, 0, vw - shift, vh, 0, 18, halfW - 2, vhDraw);
+            ctx3d.drawImage(video, shift, 0, vw - shift, vh, halfW + 2, 18, halfW - 2, vhDraw);
+            // 頂部兩個對焦白點（鬥雞眼把兩點重合為一點即可看到中間立體畫面）
+            ctx3d.fillStyle = "#f8fafc";
+            ctx3d.beginPath();
+            ctx3d.arc(halfW * 0.5, 9, 4, 0, Math.PI * 2);
+            ctx3d.arc(halfW * 1.5, 9, 4, 0, Math.PI * 2);
+            ctx3d.fill();
           } else if (mode3d === "sbs") {
             const cw = Math.min(960, vw * 2);
             const ch = Math.round((cw / 2) * (vh / vw));
@@ -7755,6 +7805,26 @@
           tiltY = 10;
           applyStageTilt();
           if (announce) notify("已切換為：3D 懸浮視角（可拖曳旋轉）");
+        } else if (nextMode === "split") {
+          chip3d.textContent = "裸視・破框白線";
+          chip3d.classList.remove("hidden");
+          stage.style.transform = "";
+          if (hasTrack) {
+            video.classList.add("hidden");
+            canvas3d.classList.remove("hidden");
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          }
+          if (announce) notify("已切換為：Split-Depth 破框白線 3D");
+        } else if (nextMode === "cross") {
+          chip3d.textContent = "裸視・交叉視法";
+          chip3d.classList.remove("hidden");
+          stage.style.transform = "";
+          if (hasTrack) {
+            video.classList.add("hidden");
+            canvas3d.classList.remove("hidden");
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          }
+          if (announce) notify("已切換為：交叉視法（把上方兩白點對齊重疊即可裸視看 3D）");
         } else if (nextMode === "sbs") {
           chip3d.textContent = "3D 雙眼 SBS";
           chip3d.classList.remove("hidden");
@@ -8046,7 +8116,7 @@
 
       select3d.addEventListener("change", (e) => apply3dMode(e.target.value, true));
       quick3dBtn.addEventListener("click", () => {
-        const order = ["2d", "cube", "gyro", "depth", "imax", "float", "sbs", "anaglyph"];
+        const order = ["2d", "cube", "gyro", "depth", "imax", "split", "cross", "float", "sbs", "anaglyph"];
         const next = order[(order.indexOf(mode3d) + 1) % order.length];
         apply3dMode(next, true);
       });
