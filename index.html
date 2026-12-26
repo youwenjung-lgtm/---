@@ -2201,7 +2201,7 @@
               <option value="gyro">裸視：陀螺儀視差</option>
               <option value="depth">裸視：雙層景深懸浮</option>
               <option value="imax">裸視：弧面 IMAX</option>
-              <option value="split">裸視：破框白線（Split-Depth）</option>
+              <option value="contour">裸視：放射波紋浮雕</option>
               <option value="cross">裸視：交叉視法（Cross-view）</option>
               <option value="cube">3D 魔方（兩指自由轉）</option>
               <option value="float">3D 懸浮（拖曳）</option>
@@ -7480,7 +7480,7 @@
 
       function onDeviceOrient(e) {
         if (overlay.classList.contains("hidden")) return;
-        if (mode3d !== "gyro" && mode3d !== "depth") return;
+        if (mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "contour") return;
         const g = typeof e.gamma === "number" ? e.gamma : 0; // 左右傾斜 -90..90
         const b = typeof e.beta === "number" ? e.beta : 45;  // 前後傾斜
         const clampedY = Math.max(-24, Math.min(24, g * 0.65));
@@ -7526,7 +7526,7 @@
       }
 
       function isCanvas3dMode(m) {
-        return m === "depth" || m === "imax" || m === "split" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube";
+        return m === "depth" || m === "imax" || m === "contour" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube";
       }
 
       function draw3dFrame() {
@@ -7638,33 +7638,73 @@
             vig.addColorStop(1, "rgba(0,0,0,0.48)");
             ctx3d.fillStyle = vig;
             ctx3d.fillRect(0, 0, cw, ch);
-          } else if (mode3d === "split") {
-            const cw = Math.min(720, vw);
+          } else if (mode3d === "contour") {
+            const cw = Math.min(540, vw);
             const ch = Math.round(cw * (vh / vw));
             if (canvas3d.width !== cw || canvas3d.height !== ch) {
               canvas3d.width = cw;
               canvas3d.height = ch;
             }
-            ctx3d.clearRect(0, 0, cw, ch);
+            // 在小型離屏畫布取樣亮度（超順不卡頓）
+            const sw = 96;
+            const sh = Math.max(48, Math.round(sw * (vh / vw)));
+            if (offCanvas.width !== sw || offCanvas.height !== sh) {
+              offCanvas.width = sw;
+              offCanvas.height = sh;
+            }
+            offCtx.drawImage(video, 0, 0, sw, sh);
+            const imgData = offCtx.getImageData(0, 0, sw, sh).data;
+
+            // 先畫出原影片當底（壓暗一點點讓波紋立體線條更浮出）
             ctx3d.drawImage(video, 0, 0, cw, ch);
+            ctx3d.fillStyle = "rgba(10, 6, 12, 0.26)";
+            ctx3d.fillRect(0, 0, cw, ch);
 
-            // 左右兩側微暗、中央微亮強化前後景深
-            const sideW = cw * 0.27;
-            ctx3d.fillStyle = "rgba(0,0,0,0.18)";
-            ctx3d.fillRect(0, 0, sideW, ch);
-            ctx3d.fillRect(cw - sideW, 0, sideW, ch);
+            // 放射中心會隨著時間或拖曳/傾斜微幅偏移，立體視差更有感
+            const cx = cw * 0.5 + (tiltY * 1.4);
+            const cy = ch * 0.44 + (-tiltX * 1.1);
+            const maxR = Math.hypot(cw, ch) * 0.65;
+            const rays = 112;
+            const steps = 26;
 
-            // 兩條純白破框直線（窗框錯覺）
-            const barW = Math.max(6, Math.round(cw * 0.016));
-            const xL = Math.round(cw * 0.27 - barW / 2);
-            const xR = Math.round(cw * 0.73 - barW / 2);
-            ctx3d.save();
-            ctx3d.shadowColor = "rgba(0,0,0,0.55)";
-            ctx3d.shadowBlur = 10;
-            ctx3d.fillStyle = "#ffffff";
-            ctx3d.fillRect(xL, 0, barW, ch);
-            ctx3d.fillRect(xR, 0, barW, ch);
-            ctx3d.restore();
+            ctx3d.lineCap = "round";
+            ctx3d.strokeStyle = "rgba(255, 245, 238, 0.72)";
+
+            for (let i = 0; i < rays; i++) {
+              const ang = (i / rays) * Math.PI * 2;
+              const cosA = Math.cos(ang);
+              const sinA = Math.sin(ang);
+              const perpX = -sinA;
+              const perpY = cosA;
+
+              for (let s = 1; s < steps; s++) {
+                const t0 = s / steps;
+                const t1 = (s + 1) / steps;
+                const r0 = t0 * maxR;
+                const r1 = t1 * maxR;
+                const x0 = cx + cosA * r0;
+                const y0 = cy + sinA * r0;
+                const x1 = cx + cosA * r1;
+                const y1 = cy + sinA * r1;
+                if ((x0 < -10 || x0 > cw + 10 || y0 < -10 || y0 > ch + 10) &&
+                    (x1 < -10 || x1 > cw + 10 || y1 < -10 || y1 > ch + 10)) continue;
+
+                const sx = Math.max(0, Math.min(sw - 1, Math.floor((x0 / cw) * sw)));
+                const sy = Math.max(0, Math.min(sh - 1, Math.floor((y0 / ch) * sh)));
+                const pIdx = (sy * sw + sx) * 4;
+                const lum = (imgData[pIdx] * 0.299 + imgData[pIdx + 1] * 0.587 + imgData[pIdx + 2] * 0.114) / 255;
+
+                // 亮度驅動線條偏移與粗細，產生等高線般的立體浮雕錯覺
+                const bend = (lum - 0.45) * 9.5 * (0.4 + t0 * 0.6);
+                const lw = 0.6 + Math.pow(lum, 1.35) * (1.8 + t0 * 3.8);
+
+                ctx3d.lineWidth = lw;
+                ctx3d.beginPath();
+                ctx3d.moveTo(x0 + perpX * bend, y0 + perpY * bend);
+                ctx3d.lineTo(x1 + perpX * bend * 0.92, y1 + perpY * bend * 0.92);
+                ctx3d.stroke();
+              }
+            }
           } else if (mode3d === "cross") {
             const cw = Math.min(960, vw * 2);
             const ch = Math.round((cw / 2) * (vh / vw)) + 18;
@@ -7805,16 +7845,17 @@
           tiltY = 10;
           applyStageTilt();
           if (announce) notify("已切換為：3D 懸浮視角（可拖曳旋轉）");
-        } else if (nextMode === "split") {
-          chip3d.textContent = "裸視・破框白線";
+        } else if (nextMode === "contour") {
+          chip3d.textContent = "裸視・放射波紋浮雕";
           chip3d.classList.remove("hidden");
           stage.style.transform = "";
+          ensureGyroPermission(false);
           if (hasTrack) {
             video.classList.add("hidden");
             canvas3d.classList.remove("hidden");
             if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
           }
-          if (announce) notify("已切換為：Split-Depth 破框白線 3D");
+          if (announce) notify("已切換為：放射波紋浮雕 3D（傾斜或拖曳可移動中心）");
         } else if (nextMode === "cross") {
           chip3d.textContent = "裸視・交叉視法";
           chip3d.classList.remove("hidden");
@@ -8116,7 +8157,7 @@
 
       select3d.addEventListener("change", (e) => apply3dMode(e.target.value, true));
       quick3dBtn.addEventListener("click", () => {
-        const order = ["2d", "cube", "gyro", "depth", "imax", "split", "cross", "float", "sbs", "anaglyph"];
+        const order = ["2d", "cube", "gyro", "depth", "imax", "contour", "cross", "float", "sbs", "anaglyph"];
         const next = order[(order.indexOf(mode3d) + 1) % order.length];
         apply3dMode(next, true);
       });
@@ -8246,7 +8287,7 @@
         }
 
         if (!pointerDownActive) return;
-        if (mode3d !== "float" && mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "cube") return;
+        if (mode3d !== "float" && mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "contour" && mode3d !== "cube") return;
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
         if (!isDragging3d && Math.hypot(dx, dy) > 8) {
