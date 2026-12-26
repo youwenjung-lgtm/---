@@ -2204,7 +2204,7 @@
               <option value="contour">裸視：放射波紋浮雕</option>
               <option value="dots">裸視：全像點陣粒子</option>
               <option value="pyramid">裸視：四面浮空投影（金字塔）</option>
-              <option value="echo">裸視：時間切片隧道</option>
+              <option value="kaleido">裸視：萬花筒對稱投影</option>
               <option value="cross">裸視：交叉視法（Cross-view）</option>
               <option value="cube">3D 魔方（兩指自由轉）</option>
               <option value="float">3D 懸浮（拖曳）</option>
@@ -2239,6 +2239,11 @@
           <span style="white-space:nowrap;">🔺 金字塔中心大小</span>
           <input type="range" id="vpPyramidSlider" min="8" max="46" step="1" value="22" style="flex:1; accent-color:#3b82f6;" />
           <span id="vpPyramidVal" style="font-variant-numeric:tabular-nums; min-width:34px; text-align:right; color:#93c5fd; font-weight:700;">22%</span>
+        </div>
+        <div style="margin-top:9px; padding-top:9px; border-top:1px solid #334155; display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+          <button type="button" id="vpAbBtn" class="vp-mode-btn" style="flex:1; min-width:110px;">🔁 A-B 片段</button>
+          <button type="button" id="vpMirrorBtn" class="vp-mode-btn">🪞 鏡像</button>
+          <button type="button" id="vpRotateBtn" class="vp-mode-btn">⟳ 0°</button>
         </div>
         <p style="margin:8px 0 0; font-size:11px; color:#64748b;">💡 提示：長按畫面暫停、放開繼續；「3D 懸浮視角」可單指拖曳旋轉畫面角度。進入背景或關螢幕會自動回到魔方。</p>
       </section>
@@ -7422,6 +7427,83 @@
       const prevBtn = document.getElementById("vpPrevBtn");
       const nextBtn = document.getElementById("vpNextBtn");
       const select3d = document.getElementById("vp3dSelect");
+      const abBtn = document.getElementById("vpAbBtn");
+      const mirrorBtn = document.getElementById("vpMirrorBtn");
+      const rotateBtn = document.getElementById("vpRotateBtn");
+      let abStart = null, abEnd = null;
+      let isMirrored = false;
+      let rotDeg = 0;
+
+      function updateAbUI() {
+        if (!abBtn) return;
+        if (abStart === null) {
+          abBtn.textContent = "🔁 A-B 片段";
+          abBtn.classList.remove("active");
+        } else if (abEnd === null) {
+          abBtn.textContent = `A ${formatSec(abStart)} → 點設B`;
+          abBtn.classList.add("active");
+        } else {
+          abBtn.textContent = `A-B ${formatSec(abStart)}–${formatSec(abEnd)}`;
+          abBtn.classList.add("active");
+        }
+      }
+      function clearAbLoop() {
+        abStart = null;
+        abEnd = null;
+        updateAbUI();
+      }
+      function applyMediaTransform() {
+        const sx = isMirrored ? -1 : 1;
+        const needShrink = (rotDeg === 90 || rotDeg === 270);
+        const sc = needShrink ? 0.62 : 1;
+        const t = (sx === 1 && rotDeg === 0) ? "" : `scale(${sc}) scaleX(${sx}) rotate(${rotDeg}deg)`;
+        video.style.transform = t;
+        canvas3d.style.transform = t;
+        if (mirrorBtn) mirrorBtn.classList.toggle("active", isMirrored);
+        if (rotateBtn) {
+          rotateBtn.textContent = `⟳ ${rotDeg}°`;
+          rotateBtn.classList.toggle("active", rotDeg !== 0);
+        }
+      }
+      if (abBtn) {
+        abBtn.addEventListener("click", () => {
+          if (tracks.length === 0) { notify("請先載入影片"); return; }
+          const cur = video.currentTime || 0;
+          if (abStart === null) {
+            abStart = cur;
+            abEnd = null;
+            updateAbUI();
+            notify(`已設起點 A：${formatSec(abStart)}（再按一次設終點 B）`);
+          } else if (abEnd === null) {
+            if (Math.abs(cur - abStart) < 0.3) {
+              notify("B 點需與 A 點至少差 0.3 秒");
+              return;
+            }
+            if (cur < abStart) { abEnd = abStart; abStart = cur; }
+            else abEnd = cur;
+            video.currentTime = abStart;
+            updateAbUI();
+            notify(`已開啟 A-B 循環：${formatSec(abStart)} ～ ${formatSec(abEnd)}`);
+          } else {
+            clearAbLoop();
+            notify("已關閉 A-B 片段循環");
+          }
+        });
+      }
+      if (mirrorBtn) {
+        mirrorBtn.addEventListener("click", () => {
+          isMirrored = !isMirrored;
+          applyMediaTransform();
+          notify(isMirrored ? "已開啟水平鏡像" : "已關閉水平鏡像");
+        });
+      }
+      if (rotateBtn) {
+        rotateBtn.addEventListener("click", () => {
+          rotDeg = (rotDeg + 90) % 360;
+          applyMediaTransform();
+          notify(`已旋轉為 ${rotDeg}°`);
+        });
+      }
       const pyramidRow = document.getElementById("vpPyramidRow");
       const pyramidSlider = document.getElementById("vpPyramidSlider");
       const pyramidVal = document.getElementById("vpPyramidVal");
@@ -7432,9 +7514,6 @@
           if (pyramidVal) pyramidVal.textContent = `${pyramidGapPct}%`;
         });
       }
-      // Echo 時間切片隧道殘影緩衝
-      const echoFrames = [];
-      let echoTick = 0;
       const speedSelect = document.getElementById("vpSpeedSelect");
       const sleepSelect = document.getElementById("vpSleepSelect");
       const sleepCountdown = document.getElementById("vpSleepCountdown");
@@ -7501,7 +7580,7 @@
 
       function onDeviceOrient(e) {
         if (overlay.classList.contains("hidden")) return;
-        if (mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "contour" && mode3d !== "dots" && mode3d !== "echo") return;
+        if (mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "contour" && mode3d !== "dots" && mode3d !== "kaleido") return;
         const g = typeof e.gamma === "number" ? e.gamma : 0; // 左右傾斜 -90..90
         const b = typeof e.beta === "number" ? e.beta : 45;  // 前後傾斜
         const clampedY = Math.max(-24, Math.min(24, g * 0.65));
@@ -7547,7 +7626,7 @@
       }
 
       function isCanvas3dMode(m) {
-        return m === "depth" || m === "imax" || m === "contour" || m === "dots" || m === "pyramid" || m === "echo" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube";
+        return m === "depth" || m === "imax" || m === "contour" || m === "dots" || m === "pyramid" || m === "kaleido" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube";
       }
 
       function draw3dFrame() {
@@ -7805,61 +7884,42 @@
             ctx3d.lineWidth = 1.5;
             ctx3d.strokeRect(cx - gapHalf, cy - gapHalf, gapHalf * 2, gapHalf * 2);
             ctx3d.restore();
-          } else if (mode3d === "echo") {
-            const cw = Math.min(540, vw);
-            const ch = Math.round(cw * (vh / vw));
-            if (canvas3d.width !== cw || canvas3d.height !== ch) {
-              canvas3d.width = cw;
-              canvas3d.height = ch;
+          } else if (mode3d === "kaleido") {
+            const sz = 480;
+            if (canvas3d.width !== sz || canvas3d.height !== sz) {
+              canvas3d.width = sz;
+              canvas3d.height = sz;
             }
-            // 每 3 幀存一張小型殘影到緩衝（最多保留 5 層）
-            echoTick++;
-            if (echoTick % 3 === 1 || echoFrames.length === 0) {
-              const ew = 220;
-              const eh = Math.max(110, Math.round(ew * (vh / vw)));
-              const snap = document.createElement("canvas");
-              snap.width = ew;
-              snap.height = eh;
-              snap.getContext("2d").drawImage(video, 0, 0, ew, eh);
-              echoFrames.push(snap);
-              if (echoFrames.length > 5) echoFrames.shift();
-            }
+            const cx = sz / 2, cy = sz / 2;
+            const rad = sz * 0.56;
+            const wedges = 6;
+            const sliceAng = (Math.PI * 2) / wedges;
+            const baseSpin = performance.now() * 0.00025 + tiltY * 0.018;
+            const side = Math.min(vw, vh);
+            const sx = (vw - side) / 2;
+            const sy = (vh - side) / 2;
 
             ctx3d.fillStyle = "#020617";
-            ctx3d.fillRect(0, 0, cw, ch);
+            ctx3d.fillRect(0, 0, sz, sz);
 
-            const px = tiltY * 0.9;
-            const py = -tiltX * 0.7;
-            // 從最遠/最舊的殘影往前景依序疊畫，形成立體隧道景深
-            for (let i = 0; i < echoFrames.length; i++) {
-              const depthRatio = (echoFrames.length - i) / (echoFrames.length + 1); // 越舊越大
-              const scale = 1 - depthRatio * 0.34;
-              const dw = cw * scale;
-              const dh = ch * scale;
-              const dx = (cw - dw) / 2 - px * depthRatio * 1.4;
-              const dy = (ch - dh) / 2 - py * depthRatio * 1.4;
+            for (let i = 0; i < wedges; i++) {
               ctx3d.save();
-              ctx3d.globalAlpha = 0.2 + (i / echoFrames.length) * 0.45;
-              ctx3d.drawImage(echoFrames[i], dx, dy, dw, dh);
-              ctx3d.strokeStyle = "rgba(147, 197, 253, 0.22)";
-              ctx3d.lineWidth = 1;
-              ctx3d.strokeRect(dx, dy, dw, dh);
+              ctx3d.translate(cx, cy);
+              ctx3d.rotate(i * sliceAng + baseSpin);
+              ctx3d.beginPath();
+              ctx3d.moveTo(0, 0);
+              ctx3d.arc(0, 0, rad, -sliceAng * 0.52, sliceAng * 0.52);
+              ctx3d.closePath();
+              ctx3d.clip();
+              if (i % 2 === 1) ctx3d.scale(1, -1);
+              ctx3d.drawImage(video, sx, sy, side, side, 0, -rad * 0.65, rad, rad * 1.3);
               ctx3d.restore();
             }
-            // 最前景清晰主畫面
-            const fgScale = 0.92;
-            const fw = cw * fgScale;
-            const fh = ch * fgScale;
-            const fx = (cw - fw) / 2 + px * 0.45;
-            const fy = (ch - fh) / 2 + py * 0.45;
-            ctx3d.save();
-            ctx3d.shadowColor = "rgba(0,0,0,0.65)";
-            ctx3d.shadowBlur = 18;
-            ctx3d.drawImage(video, fx, fy, fw, fh);
-            ctx3d.restore();
-            ctx3d.strokeStyle = "rgba(255,255,255,0.28)";
-            ctx3d.lineWidth = 1.5;
-            ctx3d.strokeRect(fx, fy, fw, fh);
+            const glow = ctx3d.createRadialGradient(cx, cy, sz * 0.25, cx, cy, sz * 0.52);
+            glow.addColorStop(0, "rgba(0,0,0,0)");
+            glow.addColorStop(1, "rgba(2,6,23,0.68)");
+            ctx3d.fillStyle = glow;
+            ctx3d.fillRect(0, 0, sz, sz);
           } else if (mode3d === "cross") {
             const cw = Math.min(960, vw * 2);
             const ch = Math.round((cw / 2) * (vh / vw)) + 18;
@@ -7937,7 +7997,6 @@
         playerWrap.classList.toggle("mode-3d-cube", nextMode === "cube");
         if (cubeScene) cubeScene.classList.toggle("hidden", nextMode !== "cube");
         if (pyramidRow) pyramidRow.classList.toggle("hidden", nextMode !== "pyramid");
-        if (nextMode !== "echo") echoFrames.length = 0;
         quick3dBtn.classList.toggle("active", nextMode !== "2d");
         stop3dLoop();
 
@@ -8034,8 +8093,8 @@
             if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
           }
           if (announce) notify("已切換為：四面浮空投影（可拖曳下方滑桿調整金字塔大小）");
-        } else if (nextMode === "echo") {
-          chip3d.textContent = "裸視・時間切片隧道";
+        } else if (nextMode === "kaleido") {
+          chip3d.textContent = "裸視・萬花筒對稱";
           chip3d.classList.remove("hidden");
           stage.style.transform = "";
           ensureGyroPermission(false);
@@ -8044,7 +8103,7 @@
             canvas3d.classList.remove("hidden");
             if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
           }
-          if (announce) notify("已切換為：時間切片隧道（傾斜或拖曳看隧道景深）");
+          if (announce) notify("已切換為：萬花筒對稱投影（傾斜或拖曳可加速旋轉）");
         } else if (nextMode === "cross") {
           chip3d.textContent = "裸視・交叉視法";
           chip3d.classList.remove("hidden");
@@ -8127,6 +8186,7 @@
         if (tracks.length === 0) return;
         if (idx < 0 || idx >= tracks.length) idx = 0;
         currentIndex = idx;
+        clearAbLoop();
         const track = tracks[currentIndex];
         playerEmpty.classList.add("hidden");
         gestureLayer.classList.remove("hidden");
@@ -8284,6 +8344,7 @@
         for (const t of tracks) URL.revokeObjectURL(t.url);
         tracks = [];
         currentIndex = -1;
+        clearAbLoop();
         renderPlaylist();
         notify("已清空播放清單");
       });
@@ -8346,7 +8407,7 @@
 
       select3d.addEventListener("change", (e) => apply3dMode(e.target.value, true));
       quick3dBtn.addEventListener("click", () => {
-        const order = ["2d", "cube", "gyro", "depth", "imax", "contour", "dots", "pyramid", "echo", "cross", "float", "sbs", "anaglyph"];
+        const order = ["2d", "cube", "gyro", "depth", "imax", "contour", "dots", "pyramid", "kaleido", "cross", "float", "sbs", "anaglyph"];
         const next = order[(order.indexOf(mode3d) + 1) % order.length];
         apply3dMode(next, true);
       });
@@ -8476,7 +8537,7 @@
         }
 
         if (!pointerDownActive) return;
-        if (mode3d !== "float" && mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "contour" && mode3d !== "dots" && mode3d !== "echo" && mode3d !== "cube") return;
+        if (mode3d !== "float" && mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "contour" && mode3d !== "dots" && mode3d !== "kaleido" && mode3d !== "cube") return;
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
         if (!isDragging3d && Math.hypot(dx, dy) > 8) {
@@ -8553,6 +8614,10 @@
       video.addEventListener("timeupdate", () => {
         const dur = video.duration || 0;
         const cur = video.currentTime || 0;
+        if (abStart !== null && abEnd !== null && cur >= abEnd) {
+          video.currentTime = abStart;
+          return;
+        }
         if (dur > 0) seekBar.value = String((cur / dur) * 100);
         timeLabel.textContent = `${formatSec(cur)} / ${formatSec(dur)}`;
       });
