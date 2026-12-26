@@ -2202,10 +2202,11 @@
               <option value="depth">裸視：雙層景深懸浮</option>
               <option value="imax">裸視：弧面 IMAX</option>
               <option value="contour">裸視：放射波紋浮雕</option>
-              <option value="rutt">裸視：水平掃描地形線</option>
-              <option value="spiral">裸視：螺旋浮雕</option>
-              <option value="bump">裸視：動態浮雕打光</option>
               <option value="dots">裸視：全像點陣粒子</option>
+              <option value="sphere">裸視：魚眼水晶球</option>
+              <option value="topo">裸視：立體紙雕等高線</option>
+              <option value="blinds">裸視：百葉窗光柵切片</option>
+              <option value="ripple">裸視：水波玻璃折射</option>
               <option value="cross">裸視：交叉視法（Cross-view）</option>
               <option value="cube">3D 魔方（兩指自由轉）</option>
               <option value="float">3D 懸浮（拖曳）</option>
@@ -7484,7 +7485,7 @@
 
       function onDeviceOrient(e) {
         if (overlay.classList.contains("hidden")) return;
-        if (mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "contour" && mode3d !== "rutt" && mode3d !== "spiral" && mode3d !== "bump" && mode3d !== "dots") return;
+        if (mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "contour" && mode3d !== "dots" && mode3d !== "sphere" && mode3d !== "blinds" && mode3d !== "ripple") return;
         const g = typeof e.gamma === "number" ? e.gamma : 0; // 左右傾斜 -90..90
         const b = typeof e.beta === "number" ? e.beta : 45;  // 前後傾斜
         const clampedY = Math.max(-24, Math.min(24, g * 0.65));
@@ -7530,7 +7531,7 @@
       }
 
       function isCanvas3dMode(m) {
-        return m === "depth" || m === "imax" || m === "contour" || m === "rutt" || m === "spiral" || m === "bump" || m === "dots" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube";
+        return m === "depth" || m === "imax" || m === "contour" || m === "dots" || m === "sphere" || m === "topo" || m === "blinds" || m === "ripple" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube";
       }
 
       function draw3dFrame() {
@@ -7709,146 +7710,6 @@
                 ctx3d.stroke();
               }
             }
-          } else if (mode3d === "rutt") {
-            const cw = Math.min(560, vw);
-            const ch = Math.round(cw * (vh / vw));
-            if (canvas3d.width !== cw || canvas3d.height !== ch) {
-              canvas3d.width = cw;
-              canvas3d.height = ch;
-            }
-            const sw = 84;
-            const sh = 42;
-            if (offCanvas.width !== sw || offCanvas.height !== sh) {
-              offCanvas.width = sw;
-              offCanvas.height = sh;
-            }
-            offCtx.drawImage(video, 0, 0, sw, sh);
-            const data = offCtx.getImageData(0, 0, sw, sh).data;
-
-            ctx3d.drawImage(video, 0, 0, cw, ch);
-            ctx3d.fillStyle = "rgba(2, 6, 23, 0.72)";
-            ctx3d.fillRect(0, 0, cw, ch);
-
-            const amp = ch * 0.085;
-            const shiftX = tiltY * 0.5;
-            ctx3d.lineCap = "round";
-            ctx3d.lineJoin = "round";
-            for (let row = 0; row < sh; row++) {
-              const baseY = ((row + 0.5) / sh) * ch;
-              ctx3d.beginPath();
-              for (let col = 0; col < sw; col++) {
-                const idx = (row * sw + col) * 4;
-                const lum = (data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114) / 255;
-                const px = (col / (sw - 1)) * cw + shiftX * (lum - 0.5);
-                const py = baseY - lum * amp + (tiltX * 0.28 * (lum - 0.3));
-                if (col === 0) ctx3d.moveTo(px, py);
-                else ctx3d.lineTo(px, py);
-              }
-              const shade = 145 + Math.round((row / sh) * 105);
-              ctx3d.strokeStyle = `rgba(${shade}, ${Math.min(255, shade + 25)}, 255, 0.85)`;
-              ctx3d.lineWidth = 1.5;
-              ctx3d.stroke();
-            }
-          } else if (mode3d === "spiral") {
-            const cw = Math.min(540, vw);
-            const ch = Math.round(cw * (vh / vw));
-            if (canvas3d.width !== cw || canvas3d.height !== ch) {
-              canvas3d.width = cw;
-              canvas3d.height = ch;
-            }
-            const sw = 96;
-            const sh = Math.max(48, Math.round(sw * (vh / vw)));
-            if (offCanvas.width !== sw || offCanvas.height !== sh) {
-              offCanvas.width = sw;
-              offCanvas.height = sh;
-            }
-            offCtx.drawImage(video, 0, 0, sw, sh);
-            const data = offCtx.getImageData(0, 0, sw, sh).data;
-
-            ctx3d.drawImage(video, 0, 0, cw, ch);
-            ctx3d.fillStyle = "rgba(8, 10, 18, 0.55)";
-            ctx3d.fillRect(0, 0, cw, ch);
-
-            const cx = cw * 0.5 + tiltY * 1.4;
-            const cy = ch * 0.48 - tiltX * 1.1;
-            const maxR = Math.hypot(cw, ch) * 0.55;
-            const turns = 26;
-            const totalPts = 980;
-            const stepR = maxR / totalPts;
-
-            ctx3d.lineCap = "round";
-            ctx3d.strokeStyle = "rgba(248, 244, 236, 0.82)";
-            let prevX = cx, prevY = cy;
-            for (let i = 1; i <= totalPts; i++) {
-              const ang = (i / totalPts) * turns * Math.PI * 2;
-              const baseR = i * stepR;
-              const bx = cx + Math.cos(ang) * baseR;
-              const by = cy + Math.sin(ang) * baseR;
-              const sx = Math.max(0, Math.min(sw - 1, Math.floor((bx / cw) * sw)));
-              const sy = Math.max(0, Math.min(sh - 1, Math.floor((by / ch) * sh)));
-              const idx = (sy * sw + sx) * 4;
-              const lum = (data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114) / 255;
-
-              const rr = baseR + (lum - 0.45) * 6.5;
-              const px = cx + Math.cos(ang) * rr;
-              const py = cy + Math.sin(ang) * rr;
-              if (px >= -8 && px <= cw + 8 && py >= -8 && py <= ch + 8) {
-                ctx3d.lineWidth = 0.55 + Math.pow(lum, 1.3) * 4.4;
-                ctx3d.beginPath();
-                ctx3d.moveTo(prevX, prevY);
-                ctx3d.lineTo(px, py);
-                ctx3d.stroke();
-              }
-              prevX = px;
-              prevY = py;
-            }
-          } else if (mode3d === "bump") {
-            const cw = Math.min(540, vw);
-            const ch = Math.round(cw * (vh / vw));
-            if (canvas3d.width !== cw || canvas3d.height !== ch) {
-              canvas3d.width = cw;
-              canvas3d.height = ch;
-            }
-            const sw = 128;
-            const sh = Math.max(64, Math.round(sw * (vh / vw)));
-            if (offCanvas.width !== sw || offCanvas.height !== sh) {
-              offCanvas.width = sw;
-              offCanvas.height = sh;
-            }
-            offCtx.drawImage(video, 0, 0, sw, sh);
-            const img = offCtx.getImageData(0, 0, sw, sh);
-            const d = img.data;
-            const lums = new Float32Array(sw * sh);
-            for (let i = 0; i < sw * sh; i++) {
-              const p = i * 4;
-              lums[i] = (d[p] * 0.299 + d[p + 1] * 0.587 + d[p + 2] * 0.114) / 255;
-            }
-            // 光源方向跟隨手機傾斜／拖曳
-            let lx = tiltY * 0.045;
-            let ly = -tiltX * 0.045;
-            let lz = 0.85;
-            const ll = Math.hypot(lx, ly, lz) || 1;
-            lx /= ll; ly /= ll; lz /= ll;
-
-            for (let y = 1; y < sh - 1; y++) {
-              for (let x = 1; x < sw - 1; x++) {
-                const i = y * sw + x;
-                const nx = (lums[i - 1] - lums[i + 1]) * 4.2;
-                const ny = (lums[i - sw] - lums[i + sw]) * 4.2;
-                const nz = 1.0;
-                const nl = Math.hypot(nx, ny, nz) || 1;
-                const diff = Math.max(0, (nx * lx + ny * ly + nz * lz) / nl);
-                const spec = Math.pow(Math.max(0, (nx * lx + ny * ly + nz * (lz + 1)) / (nl * 1.85)), 6);
-                const gain = 0.72 + diff * 0.45 + spec * 0.65;
-                const p = i * 4;
-                d[p] = Math.min(255, Math.round(d[p] * gain + spec * 90));
-                d[p + 1] = Math.min(255, Math.round(d[p + 1] * gain + spec * 88));
-                d[p + 2] = Math.min(255, Math.round(d[p + 2] * gain + spec * 95));
-              }
-            }
-            offCtx.putImageData(img, 0, 0);
-            ctx3d.imageSmoothingEnabled = true;
-            ctx3d.drawImage(offCanvas, 0, 0, cw, ch);
           } else if (mode3d === "dots") {
             const cw = Math.min(540, vw);
             const ch = Math.round(cw * (vh / vw));
@@ -7889,6 +7750,182 @@
                 ctx3d.fill();
               }
             }
+          } else if (mode3d === "sphere") {
+            const sz = Math.min(480, Math.max(280, Math.min(vw, vh)));
+            if (canvas3d.width !== sz || canvas3d.height !== sz) {
+              canvas3d.width = sz;
+              canvas3d.height = sz;
+            }
+            const cx = sz / 2, cy = sz / 2, rad = sz * 0.44;
+            ctx3d.fillStyle = "#020617";
+            ctx3d.fillRect(0, 0, sz, sz);
+
+            // 球體背景光暈
+            const bgGlow = ctx3d.createRadialGradient(cx, cy, rad * 0.5, cx, cy, rad * 1.18);
+            bgGlow.addColorStop(0, "rgba(56, 189, 248, 0.25)");
+            bgGlow.addColorStop(1, "rgba(2, 6, 23, 0)");
+            ctx3d.fillStyle = bgGlow;
+            ctx3d.fillRect(0, 0, sz, sz);
+
+            // 魚眼圓球遮罩＋跟隨傾斜滑動的內部放大影片
+            ctx3d.save();
+            ctx3d.beginPath();
+            ctx3d.arc(cx, cy, rad, 0, Math.PI * 2);
+            ctx3d.clip();
+
+            const side = Math.min(vw, vh);
+            const sx = (vw - side) / 2;
+            const sy = (vh - side) / 2;
+            const ox = -tiltY * 1.6;
+            const oy = tiltX * 1.6;
+            const drawSz = rad * 2.28;
+            ctx3d.drawImage(video, sx, sy, side, side, cx - drawSz / 2 + ox, cy - drawSz / 2 + oy, drawSz, drawSz);
+
+            // 球面邊緣暗角（製造鼓起球體折射立體感）
+            const rim = ctx3d.createRadialGradient(cx - rad * 0.22, cy - rad * 0.22, rad * 0.28, cx, cy, rad);
+            rim.addColorStop(0, "rgba(255,255,255,0.06)");
+            rim.addColorStop(0.68, "rgba(0,0,0,0.08)");
+            rim.addColorStop(1, "rgba(0,0,0,0.68)");
+            ctx3d.fillStyle = rim;
+            ctx3d.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+
+            // 玻璃反光亮點
+            const gx = cx - rad * 0.34 + tiltY * 0.7;
+            const gy = cy - rad * 0.34 - tiltX * 0.7;
+            const spec = ctx3d.createRadialGradient(gx, gy, rad * 0.02, gx, gy, rad * 0.38);
+            spec.addColorStop(0, "rgba(255,255,255,0.52)");
+            spec.addColorStop(0.45, "rgba(255,255,255,0.14)");
+            spec.addColorStop(1, "rgba(255,255,255,0)");
+            ctx3d.fillStyle = spec;
+            ctx3d.beginPath();
+            ctx3d.arc(gx, gy, rad * 0.38, 0, Math.PI * 2);
+            ctx3d.fill();
+            ctx3d.restore();
+
+            ctx3d.strokeStyle = "rgba(186, 230, 253, 0.45)";
+            ctx3d.lineWidth = 2;
+            ctx3d.beginPath();
+            ctx3d.arc(cx, cy, rad, 0, Math.PI * 2);
+            ctx3d.stroke();
+          } else if (mode3d === "topo") {
+            const cw = Math.min(480, vw);
+            const ch = Math.round(cw * (vh / vw));
+            if (canvas3d.width !== cw || canvas3d.height !== ch) {
+              canvas3d.width = cw;
+              canvas3d.height = ch;
+            }
+            const sw = 128;
+            const sh = Math.max(64, Math.round(sw * (vh / vw)));
+            if (offCanvas.width !== sw || offCanvas.height !== sh) {
+              offCanvas.width = sw;
+              offCanvas.height = sh;
+            }
+            offCtx.drawImage(video, 0, 0, sw, sh);
+            const img = offCtx.getImageData(0, 0, sw, sh);
+            const d = img.data;
+            const levels = 6;
+            const band = new Uint8Array(sw * sh);
+            for (let i = 0; i < sw * sh; i++) {
+              const p = i * 4;
+              const lum = (d[p] * 0.299 + d[p + 1] * 0.587 + d[p + 2] * 0.114) / 255;
+              band[i] = Math.min(levels - 1, Math.floor(lum * levels));
+            }
+            // 立體紙雕分層着色＋發光等高線邊界
+            for (let y = 0; y < sh; y++) {
+              for (let x = 0; x < sw; x++) {
+                const i = y * sw + x;
+                const b = band[i];
+                const isEdge = (x + 1 < sw && band[i + 1] !== b) || (y + 1 < sh && band[i + sw] !== b);
+                const p = i * 4;
+                if (isEdge) {
+                  // 發光紙雕邊緣
+                  d[p] = 240;
+                  d[p + 1] = 248;
+                  d[p + 2] = 255;
+                  d[p + 3] = 255;
+                } else {
+                  const tone = 0.28 + (b / (levels - 1)) * 0.88;
+                  d[p] = Math.min(255, Math.round(d[p] * tone * 0.88 + b * 12));
+                  d[p + 1] = Math.min(255, Math.round(d[p + 1] * tone * 0.92 + b * 10));
+                  d[p + 2] = Math.min(255, Math.round(d[p + 2] * tone * 1.05 + b * 16));
+                  d[p + 3] = 255;
+                }
+              }
+            }
+            offCtx.putImageData(img, 0, 0);
+            ctx3d.imageSmoothingEnabled = true;
+            ctx3d.drawImage(offCanvas, 0, 0, cw, ch);
+          } else if (mode3d === "blinds") {
+            const cw = Math.min(640, vw);
+            const ch = Math.round(cw * (vh / vw));
+            if (canvas3d.width !== cw || canvas3d.height !== ch) {
+              canvas3d.width = cw;
+              canvas3d.height = ch;
+            }
+            ctx3d.fillStyle = "#020617";
+            ctx3d.fillRect(0, 0, cw, ch);
+
+            const strips = 18;
+            const sw = vw / strips;
+            const dw = cw / strips;
+            const shiftBase = tiltY * 0.45;
+            for (let i = 0; i < strips; i++) {
+              const alt = (i % 2 === 0 ? 1 : -1);
+              const dy = alt * (shiftBase * 0.55) + (i - strips / 2) * (tiltX * 0.08);
+              const dx = i * dw;
+              const gap = 2;
+              const scaleH = 0.94 + Math.cos((i / strips - 0.5) * Math.PI) * 0.04;
+              const shDraw = ch * scaleH;
+              const yDraw = (ch - shDraw) / 2 + dy;
+
+              ctx3d.drawImage(video, i * sw, 0, sw, vh, dx + gap * 0.5, yDraw, dw - gap, shDraw);
+              // 相鄰切片立體陰影
+              ctx3d.fillStyle = alt > 0 ? "rgba(0,0,0,0.22)" : "rgba(255,255,255,0.06)";
+              ctx3d.fillRect(dx + gap * 0.5, yDraw, 3, shDraw);
+            }
+          } else if (mode3d === "ripple") {
+            const cw = Math.min(480, vw);
+            const ch = Math.round(cw * (vh / vw));
+            if (canvas3d.width !== cw || canvas3d.height !== ch) {
+              canvas3d.width = cw;
+              canvas3d.height = ch;
+            }
+            const sw = 128;
+            const sh = Math.max(72, Math.round(sw * (vh / vw)));
+            if (offCanvas.width !== sw || offCanvas.height !== sh) {
+              offCanvas.width = sw;
+              offCanvas.height = sh;
+            }
+            offCtx.drawImage(video, 0, 0, sw, sh);
+            const srcImg = offCtx.getImageData(0, 0, sw, sh);
+            const dstImg = offCtx.createImageData(sw, sh);
+            const sd = srcImg.data;
+            const dd = dstImg.data;
+
+            const t = performance.now() * 0.0055;
+            const cx = sw * 0.5 + tiltY * 0.8;
+            const cy = sh * 0.5 - tiltX * 0.6;
+            for (let y = 0; y < sh; y++) {
+              for (let x = 0; x < sw; x++) {
+                const dx = x - cx;
+                const dy = y - cy;
+                const dist = Math.hypot(dx, dy) || 1;
+                const wave = Math.sin(dist * 0.34 - t) * Math.exp(-dist * 0.012);
+                const disp = wave * 4.2;
+                const sx = Math.max(0, Math.min(sw - 1, Math.round(x + (dx / dist) * disp)));
+                const sy = Math.max(0, Math.min(sh - 1, Math.round(y + (dy / dist) * disp)));
+                const si = (sy * sw + sx) * 4;
+                const di = (y * sw + x) * 4;
+                const highlight = Math.max(0, wave) * 26;
+                dd[di] = Math.min(255, sd[si] + highlight);
+                dd[di + 1] = Math.min(255, sd[si + 1] + highlight * 1.1);
+                dd[di + 2] = Math.min(255, sd[si + 2] + highlight * 1.3);
+                dd[di + 3] = 255;
+              }
+            }
+            offCtx.putImageData(dstImg, 0, 0);
+            ctx3d.imageSmoothingEnabled = true;
+            ctx3d.drawImage(offCanvas, 0, 0, cw, ch);
           } else if (mode3d === "cross") {
             const cw = Math.min(960, vw * 2);
             const ch = Math.round((cw / 2) * (vh / vw)) + 18;
@@ -8040,39 +8077,6 @@
             if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
           }
           if (announce) notify("已切換為：放射波紋浮雕 3D（傾斜或拖曳可移動中心）");
-        } else if (nextMode === "rutt") {
-          chip3d.textContent = "裸視・水平掃描地形線";
-          chip3d.classList.remove("hidden");
-          stage.style.transform = "";
-          ensureGyroPermission(false);
-          if (hasTrack) {
-            video.classList.add("hidden");
-            canvas3d.classList.remove("hidden");
-            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
-          }
-          if (announce) notify("已切換為：水平掃描地形線（傾斜或拖曳可微調視角）");
-        } else if (nextMode === "spiral") {
-          chip3d.textContent = "裸視・螺旋浮雕";
-          chip3d.classList.remove("hidden");
-          stage.style.transform = "";
-          ensureGyroPermission(false);
-          if (hasTrack) {
-            video.classList.add("hidden");
-            canvas3d.classList.remove("hidden");
-            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
-          }
-          if (announce) notify("已切換為：螺旋浮雕（傾斜或拖曳可移動中心）");
-        } else if (nextMode === "bump") {
-          chip3d.textContent = "裸視・動態浮雕打光";
-          chip3d.classList.remove("hidden");
-          stage.style.transform = "";
-          ensureGyroPermission(false);
-          if (hasTrack) {
-            video.classList.add("hidden");
-            canvas3d.classList.remove("hidden");
-            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
-          }
-          if (announce) notify("已切換為：動態浮雕打光（傾斜手機移動光線）");
         } else if (nextMode === "dots") {
           chip3d.textContent = "裸視・全像點陣粒子";
           chip3d.classList.remove("hidden");
@@ -8084,6 +8088,49 @@
             if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
           }
           if (announce) notify("已切換為：全像點陣粒子（傾斜或拖曳感受景深）");
+        } else if (nextMode === "sphere") {
+          chip3d.textContent = "裸視・魚眼水晶球";
+          chip3d.classList.remove("hidden");
+          stage.style.transform = "";
+          ensureGyroPermission(false);
+          if (hasTrack) {
+            video.classList.add("hidden");
+            canvas3d.classList.remove("hidden");
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          }
+          if (announce) notify("已切換為：魚眼水晶球（傾斜或拖曳可滑動球內畫面）");
+        } else if (nextMode === "topo") {
+          chip3d.textContent = "裸視・立體紙雕等高線";
+          chip3d.classList.remove("hidden");
+          stage.style.transform = "";
+          if (hasTrack) {
+            video.classList.add("hidden");
+            canvas3d.classList.remove("hidden");
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          }
+          if (announce) notify("已切換為：立體紙雕等高線");
+        } else if (nextMode === "blinds") {
+          chip3d.textContent = "裸視・百葉窗光柵切片";
+          chip3d.classList.remove("hidden");
+          stage.style.transform = "";
+          ensureGyroPermission(false);
+          if (hasTrack) {
+            video.classList.add("hidden");
+            canvas3d.classList.remove("hidden");
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          }
+          if (announce) notify("已切換為：百葉窗光柵切片（傾斜或拖曳看錯位）");
+        } else if (nextMode === "ripple") {
+          chip3d.textContent = "裸視・水波玻璃折射";
+          chip3d.classList.remove("hidden");
+          stage.style.transform = "";
+          ensureGyroPermission(false);
+          if (hasTrack) {
+            video.classList.add("hidden");
+            canvas3d.classList.remove("hidden");
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          }
+          if (announce) notify("已切換為：水波玻璃折射（傾斜或拖曳移動波心）");
         } else if (nextMode === "cross") {
           chip3d.textContent = "裸視・交叉視法";
           chip3d.classList.remove("hidden");
@@ -8385,7 +8432,7 @@
 
       select3d.addEventListener("change", (e) => apply3dMode(e.target.value, true));
       quick3dBtn.addEventListener("click", () => {
-        const order = ["2d", "cube", "gyro", "depth", "imax", "contour", "rutt", "spiral", "bump", "dots", "cross", "float", "sbs", "anaglyph"];
+        const order = ["2d", "cube", "gyro", "depth", "imax", "contour", "dots", "sphere", "topo", "blinds", "ripple", "cross", "float", "sbs", "anaglyph"];
         const next = order[(order.indexOf(mode3d) + 1) % order.length];
         apply3dMode(next, true);
       });
@@ -8515,7 +8562,7 @@
         }
 
         if (!pointerDownActive) return;
-        if (mode3d !== "float" && mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "contour" && mode3d !== "rutt" && mode3d !== "spiral" && mode3d !== "bump" && mode3d !== "dots" && mode3d !== "cube") return;
+        if (mode3d !== "float" && mode3d !== "gyro" && mode3d !== "depth" && mode3d !== "contour" && mode3d !== "dots" && mode3d !== "sphere" && mode3d !== "blinds" && mode3d !== "ripple" && mode3d !== "cube") return;
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
         if (!isDragging3d && Math.hypot(dx, dy) > 8) {
