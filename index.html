@@ -1518,9 +1518,10 @@
       overflow: hidden;
     }
     #vpOverlay .vp-player-wrap.cinema-mode video,
-    #vpOverlay .vp-player-wrap.cinema-mode canvas {
+    #vpOverlay .vp-player-wrap.cinema-mode canvas,
+    #vpOverlay .vp-player-wrap.cinema-mode canvas#vp3dCanvas {
       max-width: 100%;
-      max-height: 100%;
+      max-height: none;
       height: 100%;
       width: 100%;
       object-fit: contain;
@@ -2248,6 +2249,7 @@
             <button type="button" id="vpPlayPauseBtn" class="vp-ctrl-btn" title="播放/暫停">▶</button>
             <input type="range" id="vpSeekBar" class="vp-seek-bar" min="0" max="100" step="0.1" value="0" />
             <span id="vpTimeLabel" class="vp-time-label">0:00 / 0:00</span>
+            <button type="button" id="vpCrossFitBtn" class="vp-ctrl-btn hidden" title="交叉視法切換：等比完整 / 按比例填滿" style="font-size:11px; padding:3px 6px;">等比</button>
             <button type="button" id="vp3dQuickBtn" class="vp-ctrl-btn" title="切換 3D 模式">3D</button>
             <button type="button" id="vpMuteBtn" class="vp-ctrl-btn" title="靜音">🔊</button>
             <button type="button" id="vpCinemaBtn" class="vp-ctrl-btn" title="滿版全螢幕">⛶</button>
@@ -7505,6 +7507,8 @@
       const quick3dBtn = document.getElementById("vp3dQuickBtn");
       const muteBtn = document.getElementById("vpMuteBtn");
       const cinemaBtn = document.getElementById("vpCinemaBtn");
+      const crossFitBtn = document.getElementById("vpCrossFitBtn");
+      let crossFit = "contain";
       const nowTitle = document.getElementById("vpNowTitle");
       const nowIndex = document.getElementById("vpNowIndex");
       const countBadge = document.getElementById("vpCountBadge");
@@ -8040,10 +8044,11 @@
             ctx3d.fillRect(0, 0, sz, sz);
           } else if (mode3d === "cross") {
             const shift = Math.max(2, Math.round(vw * 0.014));
-            const srcW = vw - shift;
-            const srcRatio = srcW / vh;
+            const availSrcW = vw - shift;
+            const srcRatio = availSrcW / vh;
             const isCinema = playerWrap.classList.contains("cinema-mode");
             let cw, ch, dotArea, gap, drawW, drawH, leftX, rightX, drawY, dotR, dotY;
+            let sxOff = 0, syOff = 0, cropW = availSrcW, cropH = vh;
 
             if (isCinema && stage.clientWidth > 0 && stage.clientHeight > 0) {
               const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -8053,25 +8058,44 @@
               const scale = Math.min(1, maxSide / Math.max(rawW, rawH));
               cw = Math.max(2, Math.round(rawW * scale));
               ch = Math.max(2, Math.round(rawH * scale));
-              gap = Math.max(4, Math.round(cw * 0.004));
-              dotArea = Math.round(Math.max(18, Math.min(34, ch * 0.048)));
+              gap = Math.max(3, Math.round(cw * 0.003));
+              dotArea = Math.round(Math.max(16, Math.min(28, ch * 0.044)));
               const halfW = (cw - gap) / 2;
               const availH = Math.max(1, ch - dotArea);
-              if (halfW / availH > srcRatio) {
-                drawH = availH;
-                drawW = Math.round(drawH * srcRatio);
-              } else {
+              const boxRatio = halfW / availH;
+
+              if (crossFit === "cover") {
+                // 按比例填滿（不變形，依較窄邊置中裁切以鋪滿橫向螢幕）
                 drawW = Math.floor(halfW);
-                drawH = Math.round(drawW / srcRatio);
+                drawH = availH;
+                if (boxRatio > srcRatio) {
+                  // 螢幕比單格影片寬（直片橫看）：裁掉上下，左右鋪滿
+                  cropW = availSrcW;
+                  cropH = Math.max(1, Math.round(availSrcW / boxRatio));
+                  syOff = Math.round((vh - cropH) / 2);
+                } else {
+                  // 螢幕比單格影片窄（橫片直看）：裁掉左右，上下鋪滿
+                  cropH = vh;
+                  cropW = Math.max(1, Math.round(vh * boxRatio));
+                  sxOff = Math.round((availSrcW - cropW) / 2);
+                }
+              } else {
+                // 等比完整顯示（不裁切）
+                if (boxRatio > srcRatio) {
+                  drawH = availH;
+                  drawW = Math.round(drawH * srcRatio);
+                } else {
+                  drawW = Math.floor(halfW);
+                  drawH = Math.round(drawW / srcRatio);
+                }
               }
-              // 兩眼畫面緊貼中線等比例置中，橫向全螢幕也能最大化且不變形
               leftX = Math.round(cw / 2 - gap / 2 - drawW);
               rightX = Math.round(cw / 2 + gap / 2);
               drawY = Math.round(dotArea + (availH - drawH) / 2);
               dotR = Math.max(3, Math.round(Math.min(6, dotArea * 0.2)));
-              dotY = Math.round(Math.max(dotR + 3, drawY - dotR - 6));
+              dotY = Math.round(Math.max(dotR + 3, drawY - dotR - 5));
             } else {
-              cw = Math.min(1280, srcW * 2);
+              cw = Math.min(1280, availSrcW * 2);
               gap = 4;
               dotArea = 20;
               drawW = Math.floor((cw - gap) / 2);
@@ -8091,9 +8115,9 @@
             ctx3d.fillStyle = "#000000";
             ctx3d.fillRect(0, 0, cw, ch);
             // 交叉視法：右眼放左邊、左眼放右邊（嚴格維持原始比例）
-            ctx3d.drawImage(video, 0, 0, srcW, vh, leftX, drawY, drawW, drawH);
-            ctx3d.drawImage(video, shift, 0, srcW, vh, rightX, drawY, drawW, drawH);
-            // 頂部兩個對焦白點（對準左右實際畫面正上方，鬥雞眼重合更輕鬆）
+            ctx3d.drawImage(video, sxOff, syOff, cropW, cropH, leftX, drawY, drawW, drawH);
+            ctx3d.drawImage(video, shift + sxOff, syOff, cropW, cropH, rightX, drawY, drawW, drawH);
+            // 頂部兩個對焦白點（對準左右實際畫面正上方）
             ctx3d.fillStyle = "#f8fafc";
             ctx3d.beginPath();
             ctx3d.arc(leftX + drawW * 0.5, dotY, dotR, 0, Math.PI * 2);
@@ -8157,6 +8181,7 @@
         if (cubeScene) cubeScene.classList.toggle("hidden", nextMode !== "cube");
         if (pyr3dScene) pyr3dScene.classList.toggle("hidden", nextMode !== "pyr3d");
         if (pyramidRow) pyramidRow.classList.toggle("hidden", nextMode !== "pyramid");
+        if (crossFitBtn) crossFitBtn.classList.toggle("hidden", nextMode !== "cross");
         quick3dBtn.classList.toggle("active", nextMode !== "2d");
         stop3dLoop();
 
@@ -8813,9 +8838,40 @@
         savedMuteBeforeBg = video.muted;
         muteBtn.textContent = video.muted ? "🔇" : "🔊";
       });
+      function forceCrossRedraw() {
+        if (mode3d === "cross" && tracks.length > 0 && currentIndex >= 0 && !overlay.classList.contains("hidden")) {
+          if (video.readyState >= 2) {
+            const wasPaused = video.paused;
+            if (wasPaused) {
+              const prevRaf = raf3dId;
+              draw3dFrame();
+              if (raf3dId && raf3dId !== prevRaf) {
+                cancelAnimationFrame(raf3dId);
+                raf3dId = 0;
+              }
+            }
+          }
+        }
+      }
+      if (crossFitBtn) {
+        crossFitBtn.addEventListener("click", () => {
+          crossFit = crossFit === "contain" ? "cover" : "contain";
+          crossFitBtn.textContent = crossFit === "cover" ? "填滿" : "等比";
+          crossFitBtn.classList.toggle("active", crossFit === "cover");
+          forceCrossRedraw();
+          notify(crossFit === "cover" ? "交叉視法：按比例填滿（置中裁切無黑邊）" : "交叉視法：等比完整顯示（無裁切）");
+        });
+      }
       cinemaBtn.addEventListener("click", () => {
         const isCinema = playerWrap.classList.toggle("cinema-mode");
         cinemaBtn.textContent = isCinema ? "✕" : "⛶";
+        requestAnimationFrame(() => forceCrossRedraw());
+        setTimeout(() => forceCrossRedraw(), 120);
+      });
+      window.addEventListener("resize", () => forceCrossRedraw());
+      window.addEventListener("orientationchange", () => {
+        setTimeout(() => forceCrossRedraw(), 100);
+        setTimeout(() => forceCrossRedraw(), 280);
       });
     })();
   </script>
