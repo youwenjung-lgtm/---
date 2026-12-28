@@ -1510,16 +1510,28 @@
     #vpOverlay .vp-player-wrap.cinema-mode .vp-stage {
       flex: 1;
       min-height: 0;
+      width: 100%;
+      height: 100%;
       display: flex;
       align-items: center;
       justify-content: center;
+      overflow: hidden;
     }
     #vpOverlay .vp-player-wrap.cinema-mode video,
     #vpOverlay .vp-player-wrap.cinema-mode canvas {
+      max-width: 100%;
       max-height: 100%;
       height: 100%;
       width: 100%;
       object-fit: contain;
+    }
+    @media (orientation: landscape) {
+      #vpOverlay .vp-player-wrap.cinema-mode {
+        padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+      }
+      #vpOverlay .vp-player-wrap.cinema-mode .vp-custom-controls {
+        padding: 4px 10px;
+      }
     }
     #vpOverlay video,
     #vpOverlay canvas#vp3dCanvas {
@@ -2333,6 +2345,7 @@
       </section>
     </main>
   </div>
+
 
   <div id="toast" class="toast hidden"></div>
 
@@ -8026,25 +8039,65 @@
             ctx3d.fillStyle = glow;
             ctx3d.fillRect(0, 0, sz, sz);
           } else if (mode3d === "cross") {
-            const cw = Math.min(960, vw * 2);
-            const ch = Math.round((cw / 2) * (vh / vw)) + 18;
+            const shift = Math.max(2, Math.round(vw * 0.014));
+            const srcW = vw - shift;
+            const srcRatio = srcW / vh;
+            const isCinema = playerWrap.classList.contains("cinema-mode");
+            let cw, ch, dotArea, gap, drawW, drawH, leftX, rightX, drawY, dotR, dotY;
+
+            if (isCinema && stage.clientWidth > 0 && stage.clientHeight > 0) {
+              const dpr = Math.min(window.devicePixelRatio || 1, 2);
+              const maxSide = 1920;
+              const rawW = stage.clientWidth * dpr;
+              const rawH = stage.clientHeight * dpr;
+              const scale = Math.min(1, maxSide / Math.max(rawW, rawH));
+              cw = Math.max(2, Math.round(rawW * scale));
+              ch = Math.max(2, Math.round(rawH * scale));
+              gap = Math.max(4, Math.round(cw * 0.004));
+              dotArea = Math.round(Math.max(18, Math.min(34, ch * 0.048)));
+              const halfW = (cw - gap) / 2;
+              const availH = Math.max(1, ch - dotArea);
+              if (halfW / availH > srcRatio) {
+                drawH = availH;
+                drawW = Math.round(drawH * srcRatio);
+              } else {
+                drawW = Math.floor(halfW);
+                drawH = Math.round(drawW / srcRatio);
+              }
+              // 兩眼畫面緊貼中線等比例置中，橫向全螢幕也能最大化且不變形
+              leftX = Math.round(cw / 2 - gap / 2 - drawW);
+              rightX = Math.round(cw / 2 + gap / 2);
+              drawY = Math.round(dotArea + (availH - drawH) / 2);
+              dotR = Math.max(3, Math.round(Math.min(6, dotArea * 0.2)));
+              dotY = Math.round(Math.max(dotR + 3, drawY - dotR - 6));
+            } else {
+              cw = Math.min(1280, srcW * 2);
+              gap = 4;
+              dotArea = 20;
+              drawW = Math.floor((cw - gap) / 2);
+              drawH = Math.round(drawW / srcRatio);
+              ch = drawH + dotArea;
+              leftX = 0;
+              rightX = drawW + gap;
+              drawY = dotArea;
+              dotR = 4;
+              dotY = Math.round(dotArea / 2);
+            }
+
             if (canvas3d.width !== cw || canvas3d.height !== ch) {
               canvas3d.width = cw;
               canvas3d.height = ch;
             }
-            const halfW = cw / 2;
-            const vhDraw = ch - 18;
-            const shift = Math.max(2, Math.round(vw * 0.014));
             ctx3d.fillStyle = "#000000";
             ctx3d.fillRect(0, 0, cw, ch);
-            // 交叉視法：右眼放左邊、左眼放右邊
-            ctx3d.drawImage(video, 0, 0, vw - shift, vh, 0, 18, halfW - 2, vhDraw);
-            ctx3d.drawImage(video, shift, 0, vw - shift, vh, halfW + 2, 18, halfW - 2, vhDraw);
-            // 頂部兩個對焦白點（鬥雞眼把兩點重合為一點即可看到中間立體畫面）
+            // 交叉視法：右眼放左邊、左眼放右邊（嚴格維持原始比例）
+            ctx3d.drawImage(video, 0, 0, srcW, vh, leftX, drawY, drawW, drawH);
+            ctx3d.drawImage(video, shift, 0, srcW, vh, rightX, drawY, drawW, drawH);
+            // 頂部兩個對焦白點（對準左右實際畫面正上方，鬥雞眼重合更輕鬆）
             ctx3d.fillStyle = "#f8fafc";
             ctx3d.beginPath();
-            ctx3d.arc(halfW * 0.5, 9, 4, 0, Math.PI * 2);
-            ctx3d.arc(halfW * 1.5, 9, 4, 0, Math.PI * 2);
+            ctx3d.arc(leftX + drawW * 0.5, dotY, dotR, 0, Math.PI * 2);
+            ctx3d.arc(rightX + drawW * 0.5, dotY, dotR, 0, Math.PI * 2);
             ctx3d.fill();
           } else if (mode3d === "sbs") {
             const cw = Math.min(960, vw * 2);
