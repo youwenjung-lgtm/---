@@ -1926,6 +1926,7 @@
   <!-- 更換單面照片隱藏 input（不加 capture 讓 iPhone 可選相簿） -->
   <input id="photoFileInput" type="file" accept="image/*" class="hidden" />
   <input id="cubeVideoFileInput" type="file" accept="video/*" class="hidden" />
+  <div id="cubeFaceVideoPool" aria-hidden="true" style="position:fixed; left:-10px; bottom:-10px; width:2px; height:2px; opacity:0.001; pointer-events:none; overflow:hidden;"></div>
 
   <!-- 打亂難度彈窗 -->
   <div id="scrambleModal" class="modal-backdrop hidden">
@@ -3214,6 +3215,7 @@
         entry.video.muted = true;
         entry.video.src = "";
         entry.video.load();
+        if (entry.video.parentNode) entry.video.parentNode.removeChild(entry.video);
       } catch (e) {}
       if (entry.url) {
         try { URL.revokeObjectURL(entry.url); } catch (e) {}
@@ -3229,6 +3231,8 @@
       }
     }
 
+    let lastAudioFaceKey = null;
+
     function stepCubeFaceVideos() {
       cubeVideoRafId = 0;
       const vpEl = document.getElementById("vpOverlay");
@@ -3237,19 +3241,30 @@
       const keys = Object.keys(faceVideos);
       if (keys.length === 0) return;
 
-      let anyPlaying = false;
+      const solvedSet = getSolvedFaceSrcSet();
+      let anyActive = false;
       let dirty = false;
       for (const k of keys) {
         const entry = faceVideos[k];
-        if (entry && !entry.video.paused && !entry.video.ended) {
-          if (drawVideoToFaceCanvas(entry)) dirty = true;
-          anyPlaying = true;
+        if (!entry) continue;
+        const shouldPlay = playVideosWhenScrambled || solvedSet.has(k);
+        if (shouldPlay) {
+          anyActive = true;
+          if (!entry.video.paused && !entry.video.ended) {
+            if (drawVideoToFaceCanvas(entry)) dirty = true;
+          } else if (entry.video.readyState >= 2) {
+            // 若在 iOS 上剛解鎖仍在啟動中，輕推一次靜音播放確保不卡住
+            entry.video.play().catch(() => {
+              entry.video.muted = true;
+              entry.video.play().catch(() => {});
+            });
+          }
         }
       }
       if (dirty) {
         drawCube();
       }
-      if (anyPlaying) {
+      if (anyActive) {
         cubeVideoRafId = requestAnimationFrame(stepCubeFaceVideos);
       }
     }
@@ -3265,29 +3280,46 @@
       const allowPlay = !document.hidden && !vpOpen;
       const solvedSet = allowPlay ? getSolvedFaceSrcSet() : new Set();
 
-      let anyActive = false;
+      // 找出所有應該播放的面（iOS 同時只穩定支援「1 支有聲 + 其他靜音並行播放」）
+      const activeKeys = allowPlay
+        ? keys.filter((k) => faceVideos[k] && (playVideosWhenScrambled || solvedSet.has(k)))
+        : [];
+
+      // 決定哪一面開聲音：優先沿用上一面仍在播放且已還原的面，否則挑第一個已還原的面
+      let audioKey = null;
+      const solvedActive = activeKeys.filter((k) => solvedSet.has(k));
+      if (solvedActive.length > 0) {
+        audioKey = solvedActive.includes(lastAudioFaceKey) ? lastAudioFaceKey : solvedActive[0];
+      } else if (activeKeys.length > 0) {
+        audioKey = activeKeys.includes(lastAudioFaceKey) ? lastAudioFaceKey : activeKeys[0];
+      }
+      lastAudioFaceKey = audioKey;
+
       for (const k of keys) {
         const entry = faceVideos[k];
         if (!entry) continue;
-        if (solvedSet.has(k) || playVideosWhenScrambled) {
-          anyActive = true;
-          entry.video.muted = false;
+        if (activeKeys.includes(k)) {
+          const wantAudio = k === audioKey;
+          // 只有唯一指定的那一面開聲音，其餘全部靜音並行播放，避免 iOS 自動把其他影片暫停
+          entry.video.muted = !wantAudio;
           if (entry.video.paused) {
-            entry.video.play().catch(() => {
-              // 若瀏覽器暫時阻擋自動播放音訊，靜音備援確保畫面仍會動
-              entry.video.muted = true;
-              entry.video.play().catch(() => {});
-            });
+            const p = entry.video.play();
+            if (p && typeof p.catch === "function") {
+              p.catch(() => {
+                // 若有聲播放被阻擋，立刻改為靜音繼續播，保證所有面的畫面都在動
+                entry.video.muted = true;
+                entry.video.play().catch(() => {});
+              });
+            }
           }
         } else {
-          // 該面被打亂：立即停在打亂前最後畫面並靜音
           if (!entry.video.paused) entry.video.pause();
           entry.video.muted = true;
         }
       }
-      if (anyActive && !cubeVideoRafId) {
+      if (activeKeys.length > 0 && !cubeVideoRafId) {
         cubeVideoRafId = requestAnimationFrame(stepCubeFaceVideos);
-      } else if (!anyActive && cubeVideoRafId) {
+      } else if (activeKeys.length === 0 && cubeVideoRafId) {
         cancelAnimationFrame(cubeVideoRafId);
         cubeVideoRafId = 0;
       }
@@ -5052,7 +5084,10 @@
         v.setAttribute("webkit-playsinline", "");
         v.loop = true;
         v.preload = "auto";
-        v.muted = false;
+        v.defaultMuted = true;
+        v.muted = true;
+        const vPool = document.getElementById("cubeFaceVideoPool");
+        if (vPool) vPool.appendChild(v);
 
         const cv = document.createElement("canvas");
         cv.width = 320;
