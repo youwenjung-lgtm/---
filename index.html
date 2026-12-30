@@ -2289,6 +2289,7 @@
               <option value="contour">裸視：放射波紋浮雕</option>
               <option value="dots">裸視：全像點陣粒子</option>
               <option value="pyramid">裸視：四面浮空投影（金字塔）</option>
+              <option value="prism">裸視：分光稜鏡浮空（反射專用）</option>
               <option value="kaleido">裸視：萬花筒對稱投影</option>
               <option value="cross">裸視：交叉視法（Cross-view）</option>
               <option value="cube">3D 魔方（兩指自由轉）</option>
@@ -2325,6 +2326,17 @@
           <span style="white-space:nowrap;">🔺 金字塔中心大小</span>
           <input type="range" id="vpPyramidSlider" min="8" max="46" step="1" value="22" style="flex:1; accent-color:#3b82f6;" />
           <span id="vpPyramidVal" style="font-variant-numeric:tabular-nums; min-width:34px; text-align:right; color:#93c5fd; font-weight:700;">22%</span>
+        </div>
+        <div id="vpPrismRow" class="hidden" style="margin-top:9px; padding-top:9px; border-top:1px solid #334155; display:flex; flex-direction:column; gap:7px; font-size:12px; color:#cbd5e1;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="white-space:nowrap;">🔷 稜鏡畫面大小</span>
+            <input type="range" id="vpPrismSlider" min="25" max="96" step="1" value="68" style="flex:1; accent-color:#3b82f6;" />
+            <span id="vpPrismVal" style="font-variant-numeric:tabular-nums; min-width:34px; text-align:right; color:#93c5fd; font-weight:700;">68%</span>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <button type="button" id="vpPrismFlipBtn" class="vp-mode-btn active" style="flex:1;">↕ 上下翻轉</button>
+            <button type="button" id="vpPrismFeatherBtn" class="vp-mode-btn active" style="flex:1;">✨ 柔邊浮空</button>
+          </div>
         </div>
         <div style="margin-top:9px; padding-top:9px; border-top:1px solid #334155; display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
           <button type="button" id="vpAbBtn" class="vp-mode-btn" style="flex:1; min-width:110px;">🔁 A-B 片段</button>
@@ -7606,6 +7618,38 @@
           if (pyramidVal) pyramidVal.textContent = `${pyramidGapPct}%`;
         });
       }
+      const prismRow = document.getElementById("vpPrismRow");
+      const prismSlider = document.getElementById("vpPrismSlider");
+      const prismVal = document.getElementById("vpPrismVal");
+      const prismFlipBtn = document.getElementById("vpPrismFlipBtn");
+      const prismFeatherBtn = document.getElementById("vpPrismFeatherBtn");
+      let prismScalePct = 68;
+      let prismFlipMode = "v"; // "v" 上下翻轉（平放手機＋45°棱鏡）, "h" 左右翻轉, "none" 不翻轉
+      let prismFeather = true;
+      if (prismSlider) {
+        prismSlider.addEventListener("input", () => {
+          prismScalePct = Number(prismSlider.value) || 68;
+          if (prismVal) prismVal.textContent = `${prismScalePct}%`;
+          if (typeof forceCanvasRedraw === "function") forceCanvasRedraw();
+        });
+      }
+      if (prismFlipBtn) {
+        prismFlipBtn.addEventListener("click", () => {
+          prismFlipMode = prismFlipMode === "v" ? "h" : (prismFlipMode === "h" ? "none" : "v");
+          prismFlipBtn.textContent = prismFlipMode === "v" ? "↕ 上下翻轉" : (prismFlipMode === "h" ? "↔ 左右翻轉" : "○ 不翻轉");
+          prismFlipBtn.classList.toggle("active", prismFlipMode !== "none");
+          if (typeof forceCanvasRedraw === "function") forceCanvasRedraw();
+          notify(`分光稜鏡翻轉：${prismFlipMode === "v" ? "上下翻轉（適合平放手機）" : (prismFlipMode === "h" ? "左右翻轉（適合側放稜鏡）" : "不翻轉")}`);
+        });
+      }
+      if (prismFeatherBtn) {
+        prismFeatherBtn.addEventListener("click", () => {
+          prismFeather = !prismFeather;
+          prismFeatherBtn.classList.toggle("active", prismFeather);
+          prismFeatherBtn.textContent = prismFeather ? "✨ 柔邊浮空" : "▢ 俐落原框";
+          if (typeof forceCanvasRedraw === "function") forceCanvasRedraw();
+        });
+      }
       const speedSelect = document.getElementById("vpSpeedSelect");
       const sleepSelect = document.getElementById("vpSleepSelect");
       const sleepCountdown = document.getElementById("vpSleepCountdown");
@@ -7718,7 +7762,7 @@
       }
 
       function isCanvas3dMode(m) {
-        return m === "depth" || m === "imax" || m === "contour" || m === "dots" || m === "pyramid" || m === "kaleido" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube" || m === "pyr3d";
+        return m === "depth" || m === "imax" || m === "contour" || m === "dots" || m === "pyramid" || m === "prism" || m === "kaleido" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube" || m === "pyr3d";
       }
 
       function draw3dFrame() {
@@ -8042,6 +8086,61 @@
             glow.addColorStop(1, "rgba(2,6,23,0.68)");
             ctx3d.fillStyle = glow;
             ctx3d.fillRect(0, 0, sz, sz);
+          } else if (mode3d === "prism") {
+            const isCinema = playerWrap.classList.contains("cinema-mode");
+            let cw, ch;
+            if (isCinema && stage.clientWidth > 0 && stage.clientHeight > 0) {
+              const dpr = Math.min(window.devicePixelRatio || 1, 2);
+              const maxSide = 1600;
+              const rawW = stage.clientWidth * dpr;
+              const rawH = stage.clientHeight * dpr;
+              const scale = Math.min(1, maxSide / Math.max(rawW, rawH));
+              cw = Math.max(2, Math.round(rawW * scale));
+              ch = Math.max(2, Math.round(rawH * scale));
+            } else {
+              cw = 720;
+              ch = 720;
+            }
+            if (canvas3d.width !== cw || canvas3d.height !== ch) {
+              canvas3d.width = cw;
+              canvas3d.height = ch;
+            }
+            // 純黑底色讓 OLED 只有主體發光浮空在稜鏡裡
+            ctx3d.fillStyle = "#000000";
+            ctx3d.fillRect(0, 0, cw, ch);
+
+            const boxRatio = (prismScalePct / 100);
+            const maxW = cw * boxRatio;
+            const maxH = ch * boxRatio;
+            const srcRatio = vw / vh;
+            let drawW, drawH;
+            if (maxW / maxH > srcRatio) {
+              drawH = Math.round(maxH);
+              drawW = Math.round(drawH * srcRatio);
+            } else {
+              drawW = Math.round(maxW);
+              drawH = Math.round(drawW / srcRatio);
+            }
+            ctx3d.save();
+            ctx3d.translate(cw / 2, ch / 2);
+            if (prismFlipMode === "v") ctx3d.scale(1, -1);
+            else if (prismFlipMode === "h") ctx3d.scale(-1, 1);
+            // 分光稜鏡反射會損失約一半亮度，略微增亮與拉高對比讓浮空影像更立體清楚
+            ctx3d.filter = "brightness(1.12) contrast(1.14) saturate(1.08)";
+            ctx3d.drawImage(video, -drawW / 2, -drawH / 2, drawW, drawH);
+            ctx3d.filter = "none";
+            if (prismFeather) {
+              // 四周柔化暗角融合純黑底，拿掉稜鏡裡刺眼的方形邊框感
+              const rx = drawW / 2;
+              const ry = drawH / 2;
+              const grad = ctx3d.createRadialGradient(0, 0, Math.min(rx, ry) * 0.56, 0, 0, Math.max(rx, ry) * 1.02);
+              grad.addColorStop(0, "rgba(0,0,0,0)");
+              grad.addColorStop(0.75, "rgba(0,0,0,0.22)");
+              grad.addColorStop(1, "rgba(0,0,0,1)");
+              ctx3d.fillStyle = grad;
+              ctx3d.fillRect(-rx - 2, -ry - 2, drawW + 4, drawH + 4);
+            }
+            ctx3d.restore();
           } else if (mode3d === "cross") {
             const shift = Math.max(2, Math.round(vw * 0.014));
             const availSrcW = vw - shift;
@@ -8181,6 +8280,7 @@
         if (cubeScene) cubeScene.classList.toggle("hidden", nextMode !== "cube");
         if (pyr3dScene) pyr3dScene.classList.toggle("hidden", nextMode !== "pyr3d");
         if (pyramidRow) pyramidRow.classList.toggle("hidden", nextMode !== "pyramid");
+        if (prismRow) prismRow.classList.toggle("hidden", nextMode !== "prism");
         if (crossFitBtn) crossFitBtn.classList.toggle("hidden", nextMode !== "cross");
         quick3dBtn.classList.toggle("active", nextMode !== "2d");
         stop3dLoop();
@@ -8292,6 +8392,16 @@
             if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
           }
           if (announce) notify("已切換為：四面浮空投影（可拖曳下方滑桿調整金字塔大小）");
+        } else if (nextMode === "prism") {
+          chip3d.textContent = "裸視・分光稜鏡浮空";
+          chip3d.classList.remove("hidden");
+          stage.style.transform = "";
+          if (hasTrack) {
+            video.classList.add("hidden");
+            canvas3d.classList.remove("hidden");
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          }
+          if (announce) notify("已切換為：分光稜鏡浮空（純黑底＋預設上下翻轉，可調大小與翻轉方向）");
         } else if (nextMode === "kaleido") {
           chip3d.textContent = "裸視・萬花筒對稱";
           chip3d.classList.remove("hidden");
@@ -8838,8 +8948,8 @@
         savedMuteBeforeBg = video.muted;
         muteBtn.textContent = video.muted ? "🔇" : "🔊";
       });
-      function forceCrossRedraw() {
-        if (mode3d === "cross" && tracks.length > 0 && currentIndex >= 0 && !overlay.classList.contains("hidden")) {
+      function forceCanvasRedraw() {
+        if ((mode3d === "cross" || mode3d === "prism") && tracks.length > 0 && currentIndex >= 0 && !overlay.classList.contains("hidden")) {
           if (video.readyState >= 2) {
             const wasPaused = video.paused;
             if (wasPaused) {
@@ -8858,20 +8968,20 @@
           crossFit = crossFit === "contain" ? "cover" : "contain";
           crossFitBtn.textContent = crossFit === "cover" ? "填滿" : "等比";
           crossFitBtn.classList.toggle("active", crossFit === "cover");
-          forceCrossRedraw();
+          forceCanvasRedraw();
           notify(crossFit === "cover" ? "交叉視法：按比例填滿（置中裁切無黑邊）" : "交叉視法：等比完整顯示（無裁切）");
         });
       }
       cinemaBtn.addEventListener("click", () => {
         const isCinema = playerWrap.classList.toggle("cinema-mode");
         cinemaBtn.textContent = isCinema ? "✕" : "⛶";
-        requestAnimationFrame(() => forceCrossRedraw());
-        setTimeout(() => forceCrossRedraw(), 120);
+        requestAnimationFrame(() => forceCanvasRedraw());
+        setTimeout(() => forceCanvasRedraw(), 120);
       });
-      window.addEventListener("resize", () => forceCrossRedraw());
+      window.addEventListener("resize", () => forceCanvasRedraw());
       window.addEventListener("orientationchange", () => {
-        setTimeout(() => forceCrossRedraw(), 100);
-        setTimeout(() => forceCrossRedraw(), 280);
+        setTimeout(() => forceCanvasRedraw(), 100);
+        setTimeout(() => forceCanvasRedraw(), 280);
       });
     })();
   </script>
