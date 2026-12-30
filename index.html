@@ -1895,9 +1895,13 @@
     </section>
 
     <section class="section-card">
-      <div class="section-title">
-        <span>📐 六面展開圖（點擊任一面換照片）</span>
-        <button type="button" id="restoreDefaultPhotosBtn" class="btn" style="padding:4px 8px; font-size:11px;">還原梵谷原圖</button>
+      <div class="section-title" style="flex-wrap:wrap; gap:6px;">
+        <span id="netHeaderHint">📐 六面展開圖（點擊任一面換照片）</span>
+        <div style="display:flex; gap:5px; align-items:center;">
+          <button type="button" id="netModePhotoBtn" class="pill-toggle active" style="padding:3px 8px; font-size:11px;">🖼️ 照片</button>
+          <button type="button" id="netModeVideoBtn" class="pill-toggle" style="padding:3px 8px; font-size:11px;">🎬 影片</button>
+          <button type="button" id="restoreDefaultPhotosBtn" class="btn" style="padding:4px 8px; font-size:11px;">還原原圖</button>
+        </div>
       </div>
       <div class="net-grid" id="netGrid">
         <div class="net-empty"></div>
@@ -1920,6 +1924,7 @@
 
   <!-- 更換單面照片隱藏 input（不加 capture 讓 iPhone 可選相簿） -->
   <input id="photoFileInput" type="file" accept="image/*" class="hidden" />
+  <input id="cubeVideoFileInput" type="file" accept="video/*" class="hidden" />
 
   <!-- 打亂難度彈窗 -->
   <div id="scrambleModal" class="modal-backdrop hidden">
@@ -3136,7 +3141,161 @@
       return true;
     }
 
+    // === 六面影片模式（還原時自動播放＋有聲音，打亂時停格靜音） ===
+    const faceVideos = {}; // key -> { video, url, canvas, ctx, name }
+    let netPickMode = "photo"; // "photo" | "video"
+    let cubeVideoRafId = 0;
+
+    function getSolvedFaceSrcSet() {
+      const solvedSet = new Set();
+      const max = cubeSize - 1;
+      const faces = [
+        { prop: "iz", val: max, normal: [0,0,1] },
+        { prop: "iz", val: 0,   normal: [0,0,-1] },
+        { prop: "ix", val: max, normal: [1,0,0] },
+        { prop: "ix", val: 0,   normal: [-1,0,0] },
+        { prop: "iy", val: max, normal: [0,1,0] },
+        { prop: "iy", val: 0,   normal: [0,-1,0] }
+      ];
+      for (const f of faces) {
+        const list = [];
+        let ok = true;
+        for (const cb of cubelets) {
+          if (cb[f.prop] !== f.val) continue;
+          const st = cb.stickers.find((s) => s.n[0] === f.normal[0] && s.n[1] === f.normal[1] && s.n[2] === f.normal[2]);
+          if (!st) { ok = false; break; }
+          list.push({ cb, st });
+        }
+        if (!ok || list.length !== cubeSize * cubeSize) continue;
+        const first = list[0].st;
+        for (const item of list) {
+          if (item.st.src !== first.src) { ok = false; break; }
+          if (!manualColorMode) {
+            if (item.st.u[0] !== first.u[0] || item.st.u[1] !== first.u[1] || item.st.u[2] !== first.u[2]) { ok = false; break; }
+            if (item.st.v[0] !== first.v[0] || item.st.v[1] !== first.v[1] || item.st.v[2] !== first.v[2]) { ok = false; break; }
+            const dPos = [
+              item.cb.ix - list[0].cb.ix,
+              item.cb.iy - list[0].cb.iy,
+              item.cb.iz - list[0].cb.iz
+            ];
+            const dc = dPos[0] * first.u[0] + dPos[1] * first.u[1] + dPos[2] * first.u[2];
+            const dr = dPos[0] * first.v[0] + dPos[1] * first.v[1] + dPos[2] * first.v[2];
+            if (item.st.c !== first.c + dc || item.st.r !== first.r + dr) { ok = false; break; }
+          }
+        }
+        if (ok) solvedSet.add(first.src);
+      }
+      return solvedSet;
+    }
+
+    function drawVideoToFaceCanvas(entry) {
+      const v = entry.video;
+      if (!v || v.readyState < 2 || !v.videoWidth || !v.videoHeight) return false;
+      const sz = entry.canvas.width;
+      const minSide = Math.min(v.videoWidth, v.videoHeight);
+      const sx = (v.videoWidth - minSide) / 2;
+      const sy = (v.videoHeight - minSide) / 2;
+      entry.ctx.drawImage(v, sx, sy, minSide, minSide, 0, 0, sz, sz);
+      return true;
+    }
+
+    function clearFaceVideo(faceKey) {
+      const entry = faceVideos[faceKey];
+      if (!entry) return;
+      try {
+        entry.video.pause();
+        entry.video.muted = true;
+        entry.video.src = "";
+        entry.video.load();
+      } catch (e) {}
+      if (entry.url) {
+        try { URL.revokeObjectURL(entry.url); } catch (e) {}
+      }
+      delete faceVideos[faceKey];
+    }
+
+    function clearAllFaceVideos() {
+      Object.keys(faceVideos).forEach(clearFaceVideo);
+      if (cubeVideoRafId) {
+        cancelAnimationFrame(cubeVideoRafId);
+        cubeVideoRafId = 0;
+      }
+    }
+
+    function stepCubeFaceVideos() {
+      cubeVideoRafId = 0;
+      const vpEl = document.getElementById("vpOverlay");
+      const vpOpen = vpEl && !vpEl.classList.contains("hidden");
+      if (document.hidden || vpOpen) return;
+      const keys = Object.keys(faceVideos);
+      if (keys.length === 0) return;
+
+      let anyPlaying = false;
+      let dirty = false;
+      for (const k of keys) {
+        const entry = faceVideos[k];
+        if (entry && !entry.video.paused && !entry.video.ended) {
+          if (drawVideoToFaceCanvas(entry)) dirty = true;
+          anyPlaying = true;
+        }
+      }
+      if (dirty) {
+        drawCube();
+      }
+      if (anyPlaying) {
+        cubeVideoRafId = requestAnimationFrame(stepCubeFaceVideos);
+      }
+    }
+
+    function syncCubeFaceVideos() {
+      const keys = Object.keys(faceVideos);
+      if (keys.length === 0) {
+        if (cubeVideoRafId) { cancelAnimationFrame(cubeVideoRafId); cubeVideoRafId = 0; }
+        return;
+      }
+      const vpEl = document.getElementById("vpOverlay");
+      const vpOpen = vpEl && !vpEl.classList.contains("hidden");
+      const allowPlay = !document.hidden && !vpOpen;
+      const solvedSet = allowPlay ? getSolvedFaceSrcSet() : new Set();
+
+      let anyActive = false;
+      for (const k of keys) {
+        const entry = faceVideos[k];
+        if (!entry) continue;
+        if (solvedSet.has(k)) {
+          anyActive = true;
+          entry.video.muted = false;
+          if (entry.video.paused) {
+            entry.video.play().catch(() => {
+              // 若瀏覽器暫時阻擋自動播放音訊，靜音備援確保畫面仍會動
+              entry.video.muted = true;
+              entry.video.play().catch(() => {});
+            });
+          }
+        } else {
+          // 該面被打亂：立即停在打亂前最後畫面並靜音
+          if (!entry.video.paused) entry.video.pause();
+          entry.video.muted = true;
+        }
+      }
+      if (anyActive && !cubeVideoRafId) {
+        cubeVideoRafId = requestAnimationFrame(stepCubeFaceVideos);
+      } else if (!anyActive && cubeVideoRafId) {
+        cancelAnimationFrame(cubeVideoRafId);
+        cubeVideoRafId = 0;
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => syncCubeFaceVideos());
+    window.addEventListener("pagehide", () => {
+      Object.keys(faceVideos).forEach((k) => {
+        const e = faceVideos[k];
+        if (e) { try { e.video.pause(); e.video.muted = true; } catch (_) {} }
+      });
+    });
+
     function updateStatusUI() {
+      syncCubeFaceVideos();
       const solved = isCubeSolved();
       movesCountLabel.textContent = `${userMoveCount} 步`;
       if (solved) {
@@ -4830,13 +4989,92 @@
     document.getElementById("openNetModalBtn").addEventListener("click", () => {
       document.getElementById("netGrid").scrollIntoView({ behavior: "smooth", block: "center" });
     });
+    const netModePhotoBtn = document.getElementById("netModePhotoBtn");
+    const netModeVideoBtn = document.getElementById("netModeVideoBtn");
+    const netHeaderHint = document.getElementById("netHeaderHint");
+    const cubeVideoFileInput = document.getElementById("cubeVideoFileInput");
+
+    function setNetPickMode(m) {
+      netPickMode = m;
+      if (netModePhotoBtn) netModePhotoBtn.classList.toggle("active", m === "photo");
+      if (netModeVideoBtn) netModeVideoBtn.classList.toggle("active", m === "video");
+      if (netHeaderHint) {
+        netHeaderHint.textContent = m === "video"
+          ? "📐 六面展開圖（點任一面選影片・完整才播有聲）"
+          : "📐 六面展開圖（點擊任一面換照片）";
+      }
+    }
+    if (netModePhotoBtn) netModePhotoBtn.addEventListener("click", () => setNetPickMode("photo"));
+    if (netModeVideoBtn) netModeVideoBtn.addEventListener("click", () => setNetPickMode("video"));
+
     document.getElementById("netGrid").addEventListener("click", (e) => {
       const cell = e.target.closest(".net-cell[data-face]");
       if (!cell) return;
       pendingFaceKey = cell.dataset.face;
-      photoFileInput.value = "";
-      photoFileInput.click();
+      if (netPickMode === "video" && cubeVideoFileInput) {
+        cubeVideoFileInput.value = "";
+        cubeVideoFileInput.click();
+      } else {
+        photoFileInput.value = "";
+        photoFileInput.click();
+      }
     });
+
+    if (cubeVideoFileInput) {
+      cubeVideoFileInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file || !pendingFaceKey) return;
+        const targetFace = pendingFaceKey;
+        clearFaceVideo(targetFace);
+
+        const url = URL.createObjectURL(file);
+        const v = document.createElement("video");
+        v.src = url;
+        v.playsInline = true;
+        v.setAttribute("playsinline", "");
+        v.setAttribute("webkit-playsinline", "");
+        v.loop = true;
+        v.preload = "auto";
+        v.muted = false;
+
+        const cv = document.createElement("canvas");
+        cv.width = 320;
+        cv.height = 320;
+        cv.complete = true;
+        cv.naturalWidth = 320;
+        cv.naturalHeight = 320;
+        const cctx = cv.getContext("2d");
+
+        const entry = { video: v, url, canvas: cv, ctx: cctx, name: file.name || "影片" };
+        faceVideos[targetFace] = entry;
+
+        const applyVideoFrame = () => {
+          if (drawVideoToFaceCanvas(entry)) {
+            faceImages[targetFace] = entry.canvas;
+            const prev = document.getElementById("preview_" + targetFace);
+            if (prev) {
+              try { prev.src = entry.canvas.toDataURL("image/jpeg", 0.75); } catch (_) {}
+            }
+            const lbl = document.getElementById("label_" + targetFace);
+            if (lbl) lbl.textContent = `${FACE_META[targetFace].customTitle.split("・")[0]}・🎬影片`;
+            drawCube();
+            syncCubeFaceVideos();
+          }
+        };
+
+        v.addEventListener("loadeddata", () => {
+          applyVideoFrame();
+          showToast(`已載入影片到「${FACE_META[targetFace].customTitle.split("・")[0]}面」`);
+        }, { once: true });
+
+        // 趁使用者點擊上傳手勢先解鎖播放能力，若該面當下不完整會立刻在 syncCubeFaceVideos() 中停格
+        v.play().then(() => {
+          applyVideoFrame();
+        }).catch(() => {
+          syncCubeFaceVideos();
+        });
+      });
+    }
     photoFileInput.addEventListener("change", (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file || !pendingFaceKey) return;
@@ -4855,6 +5093,7 @@
           const sy = (img.naturalHeight - minSide) / 2;
           octx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
           const compressed = off.toDataURL("image/jpeg", 0.8);
+          clearFaceVideo(targetFace);
           customPhotos[targetFace] = compressed;
           try {
             localStorage.setItem(STORAGE_PHOTOS_KEY, JSON.stringify(customPhotos));
@@ -4872,6 +5111,7 @@
     });
 
     document.getElementById("restoreDefaultPhotosBtn").addEventListener("click", () => {
+      clearAllFaceVideos();
       customPhotos = {};
       try { localStorage.removeItem(STORAGE_PHOTOS_KEY); } catch (e) {}
       loadAllFaceImages(() => {
@@ -8710,6 +8950,7 @@
         video.muted = savedMuteBeforeBg;
         muteBtn.textContent = video.muted ? "🔇" : "🔊";
         overlay.classList.remove("hidden");
+        if (typeof syncCubeFaceVideos === 'function') syncCubeFaceVideos();
         document.body.classList.add("modal-open");
         if (isCanvas3dMode(mode3d) && tracks.length > 0 && currentIndex >= 0) {
           stop3dLoop();
