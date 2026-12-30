@@ -2105,6 +2105,7 @@
           <option value="950">🐢 慢速（0.95 秒／步）</option>
           <option value="550" selected>🚶 中速（0.55 秒／步）</option>
           <option value="260">⚡ 快速（0.26 秒／步）</option>
+          <option value="110">🚀 極速（0.11 秒／步）</option>
         </select>
       </div>
       <div style="display:flex; flex-direction:column; gap:6px; border:1px solid #f59e0b66; background:rgba(245,158,11,0.08); border-radius:10px; padding:8px;">
@@ -6756,7 +6757,7 @@
       };
 
       advance();
-      zoomMacroTimer = setInterval(advance, Math.max(160, getMacroDelayMs()));
+      zoomMacroTimer = setInterval(advance, Math.max(90, getMacroDelayMs()));
     }
 
     let zoomDockScrollCancelAt = 0;
