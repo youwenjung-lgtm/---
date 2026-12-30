@@ -2092,6 +2092,11 @@
         </div>
         <input type="file" id="backupFileInput" accept=".json,application/json" style="display:none;">
       </div>
+      <div class="storage-summary" style="margin-top:4px; gap:8px;">
+        <strong style="font-size:13px;">🔄 離線快取與手動更新</strong>
+        <span id="offlinePersistHint" style="font-size:11px; color:#94a3b8; line-height:1.45;">平常開啟會直接讀離線快取（秒開、不覆蓋）；有新版時再點下方按鈕更新，不會動到你的照片與紀錄。</span>
+        <button type="button" id="manualUpdateBtn" class="btn" style="font-size:12px;">🔄 檢查並手動更新 App</button>
+      </div>
     </div>
   </div>
 
@@ -7316,6 +7321,60 @@
     }
 
     // === 全資料 JSON 備份／還原（iPhone「檔案」App） ===
+    // === 請求系統盡量保留離線快取（Persistent Storage）＋手動更新按鈕 ===
+    const offlinePersistHint = document.getElementById("offlinePersistHint");
+    const manualUpdateBtn = document.getElementById("manualUpdateBtn");
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persisted().then((already) => {
+        if (already) return true;
+        return navigator.storage.persist();
+      }).then((granted) => {
+        if (granted && offlinePersistHint) {
+          offlinePersistHint.textContent = "已向系統申請保護離線快取；平常直接讀離線版本，有新版時再點下方按鈕更新（不影響照片與紀錄）。";
+        }
+      }).catch(() => {});
+    }
+    if (manualUpdateBtn) {
+      manualUpdateBtn.addEventListener("click", async () => {
+        if (!navigator.onLine) {
+          showToast("目前沒有網路，維持離線版本");
+          return;
+        }
+        const origLabel = manualUpdateBtn.textContent;
+        manualUpdateBtn.disabled = true;
+        manualUpdateBtn.textContent = "⏳ 正在下載最新版…";
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6500);
+        try {
+          const ts = Date.now();
+          const res = await fetch(`./index.html?__manual_update=1&t=${ts}`, {
+            cache: "no-store",
+            signal: controller.signal
+          });
+          clearTimeout(timer);
+          if (!res || !res.ok) throw new Error("fetch failed");
+          const htmlCopy1 = res.clone();
+          const htmlCopy2 = res.clone();
+          if ("caches" in window) {
+            const cache = await caches.open("vangogh-cube-pwa-v3");
+            await cache.put("./index.html", htmlCopy1);
+            await cache.put("./", htmlCopy2);
+          }
+          if ("serviceWorker" in navigator) {
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (reg) await reg.update().catch(() => {});
+          }
+          showToast("✅ 已更新離線快取，即將重新載入…");
+          setTimeout(() => location.reload(), 700);
+        } catch (err) {
+          clearTimeout(timer);
+          manualUpdateBtn.disabled = false;
+          manualUpdateBtn.textContent = origLabel;
+          showToast("連線逾時或失敗，維持原本離線版本");
+        }
+      });
+    }
+
     const backupExportBtn = document.getElementById("backupExportBtn");
     const backupRestoreBtn = document.getElementById("backupRestoreBtn");
     const backupFileInput = document.getElementById("backupFileInput");
