@@ -1143,6 +1143,112 @@
       flex: 1;
     }
     .macro-meta strong { display: block; font-size: 13px; }
+    .macro-tabs-bar {
+      display: flex;
+      gap: 5px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 2px 0 6px;
+      scrollbar-width: none;
+    }
+    .macro-tabs-bar::-webkit-scrollbar { display: none; }
+    .macro-tab-btn {
+      flex: 0 0 auto;
+      border: 1px solid #334155;
+      background: rgba(30, 41, 59, 0.72);
+      color: #cbd5e1;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .macro-tab-btn.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #ffffff;
+    }
+    body.theme-light .macro-tab-btn {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+    body.theme-light .macro-tab-btn.active {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+    .macro-title-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 2px;
+    }
+    .macro-meta .macro-title-line strong {
+      display: inline;
+    }
+    .macro-scope-badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid #475569;
+      background: rgba(51, 65, 85, 0.55);
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+    .macro-scope-badge.is-sized {
+      border-color: #f59e0b88;
+      background: rgba(245, 158, 11, 0.18);
+      color: #fde68a;
+    }
+    body.theme-light .macro-scope-badge {
+      background: #e2e8f0;
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+    body.theme-light .macro-scope-badge.is-sized {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      color: #92400e;
+    }
+    select.macro-scope-select {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      border: 1px solid #475569;
+      background: rgba(30, 41, 59, 0.9);
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+    select.macro-scope-select.is-sized {
+      border-color: #f59e0b99;
+      background: rgba(120, 53, 15, 0.45);
+      color: #fde68a;
+    }
+    body.theme-light select.macro-scope-select {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+    body.theme-light select.macro-scope-select.is-sized {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      color: #92400e;
+    }
+    .macro-empty-hint {
+      text-align: center;
+      font-size: 12px;
+      color: #94a3b8;
+      padding: 14px 8px;
+      border: 1px dashed #334155;
+      border-radius: 10px;
+    }
     .macro-meta code {
       display: block;
       font-size: 11px;
@@ -2125,11 +2231,25 @@
         <textarea id="importSolutionInput" class="input-box" rows="2" placeholder="貼上 3×3（例：R U' F2 L）或高階（例：直1+ 橫4- 前2(180°)）" style="resize:vertical; font-family:ui-monospace,monospace; font-size:12px;"></textarea>
         <button type="button" id="importSolutionBtn" class="btn btn-gold" style="width:100%; font-size:12px;">▶ 載入並一步步引導</button>
       </div>
+      <div id="macroTabsBar" class="macro-tabs-bar" role="tablist" aria-label="公式階數分頁"></div>
       <div id="macroList" class="macro-list"></div>
       <div style="display:flex; flex-direction:column; gap:6px; border-top:1px solid #334155; padding-top:10px;">
         <input id="macroNameInput" type="text" class="input-box" placeholder="公式名稱（例如：我的換角）" maxlength="20" />
         <input id="macroSeqInput" type="text" class="input-box" placeholder="步驟（例：直3+ 橫4- 或 R U R' U'）" />
-        <button type="button" id="addMacroBtn" class="btn btn-primary" style="width:100%;">＋ 儲存自訂公式</button>
+        <div style="display:grid; grid-template-columns:108px 1fr; gap:6px;">
+          <select id="macroScopeSelect" class="select-pill" style="font-size:12px; padding:6px 8px;" aria-label="歸屬階數">
+            <option value="shared">🌐 共用</option>
+            <option value="2">2×2</option>
+            <option value="3">3×3</option>
+            <option value="4">4×4</option>
+            <option value="5">5×5</option>
+            <option value="6">6×6</option>
+            <option value="7">7×7</option>
+            <option value="8">8×8</option>
+            <option value="9">9×9</option>
+          </select>
+          <button type="button" id="addMacroBtn" class="btn btn-primary" style="width:100%;">＋ 儲存自訂公式</button>
+        </div>
       </div>
       <div style="display:flex; flex-direction:column; gap:6px; border-top:1px solid #334155; padding-top:10px;">
         <div style="font-size:12px; font-weight:700; color:#cbd5e1;">🗂 備份到備忘錄／從備忘錄匯入</div>
@@ -4863,7 +4983,7 @@
       }
       const finalName = (nameEl && nameEl.value.trim()) ? nameEl.value.trim().slice(0, 24) : pendingZoomRecordedMacro.defaultName;
       const { seq, count } = pendingZoomRecordedMacro;
-      const newMacro = { id: "c_" + Date.now(), name: finalName, seq, builtin: false };
+      const newMacro = { id: "c_" + Date.now(), name: finalName, seq, builtin: false, scope: String(cubeSize) };
       customMacros.push(newMacro);
       macroOrder = [getMacroKey(newMacro), ...macroOrder.filter((k) => k !== getMacroKey(newMacro))];
       saveCustomMacros();
@@ -6192,13 +6312,83 @@
       }
       return out;
     }
+    const MACRO_SCOPE_OPTIONS = [
+      { value: "shared", label: "共用" },
+      { value: "2", label: "2×2" },
+      { value: "3", label: "3×3" },
+      { value: "4", label: "4×4" },
+      { value: "5", label: "5×5" },
+      { value: "6", label: "6×6" },
+      { value: "7", label: "7×7" },
+      { value: "8", label: "8×8" },
+      { value: "9", label: "9×9" }
+    ];
+    let activeMacroTab = "all";
+    function normalizeMacroScope(val) {
+      const s = String(val || "").trim().toLowerCase();
+      if (/^[2-9]$/.test(s)) return s;
+      const m = s.match(/^([2-9])\s*[×xX*]\s*$/);
+      if (m) return m[1];
+      return "shared";
+    }
+    function getMacroScope(m) {
+      return normalizeMacroScope(m && m.scope);
+    }
+    function formatMacroScopeLabel(scope) {
+      const sc = normalizeMacroScope(scope);
+      return sc === "shared" ? "共用" : `${sc}×${sc}`;
+    }
+    function macroMatchesSize(m, size) {
+      const sc = getMacroScope(m);
+      return sc === "shared" || sc === String(size);
+    }
+    function syncMacroScopeSelectFromTab() {
+      const sel = document.getElementById("macroScopeSelect");
+      if (!sel) return;
+      if (activeMacroTab === "shared" || /^[2-9]$/.test(activeMacroTab)) {
+        sel.value = activeMacroTab;
+      } else {
+        sel.value = String(cubeSize);
+      }
+    }
+    function renderMacroTabsBar(allMacros) {
+      const bar = document.getElementById("macroTabsBar");
+      if (!bar) return;
+      bar.innerHTML = "";
+      const tabs = [
+        { id: "all", label: "全部", count: allMacros.length },
+        ...MACRO_SCOPE_OPTIONS.map((opt) => ({
+          id: opt.value,
+          label: opt.label,
+          count: allMacros.filter((m) => getMacroScope(m) === opt.value).length
+        }))
+      ];
+      for (const t of tabs) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "macro-tab-btn" + (activeMacroTab === t.id ? " active" : "");
+        btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-selected", activeMacroTab === t.id ? "true" : "false");
+        btn.textContent = t.count > 0 ? `${t.label} ${t.count}` : t.label;
+        btn.addEventListener("click", () => {
+          activeMacroTab = t.id;
+          syncMacroScopeSelectFromTab();
+          renderMacroList();
+        });
+        bar.appendChild(btn);
+      }
+      const activeEl = bar.querySelector(".macro-tab-btn.active");
+      if (activeEl && activeEl.scrollIntoView) {
+        try { activeEl.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); } catch (e) {}
+      }
+    }
     const DEFAULT_MACROS = [
-      { id: "d6", name: "4×4 換心 3 循環 (前→上→後)", seq: "直3+ 橫4- 直2- 橫4+ 直3- 橫4- 直2+ 橫4+", builtin: true },
-      { id: "d1", name: "右手四步 (Sexy Move)", seq: "R U R' U'", builtin: true },
-      { id: "d2", name: "左手四步", seq: "L' U' L U", builtin: true },
-      { id: "d3", name: "Sune 頂層轉角", seq: "R U R' U R U2 R'", builtin: true },
-      { id: "d4", name: "頂層十字公式", seq: "F R U R' U' F'", builtin: true },
-      { id: "d5", name: "換角公式", seq: "U R U' L' U R' U' L", builtin: true }
+      { id: "d6", name: "4×4 換心 3 循環 (前→上→後)", seq: "直3+ 橫4- 直2- 橫4+ 直3- 橫4- 直2+ 橫4+", builtin: true, scope: "4" },
+      { id: "d1", name: "右手四步 (Sexy Move)", seq: "R U R' U'", builtin: true, scope: "shared" },
+      { id: "d2", name: "左手四步", seq: "L' U' L U", builtin: true, scope: "shared" },
+      { id: "d3", name: "Sune 頂層轉角", seq: "R U R' U R U2 R'", builtin: true, scope: "shared" },
+      { id: "d4", name: "頂層十字公式", seq: "F R U R' U' F'", builtin: true, scope: "shared" },
+      { id: "d5", name: "換角公式", seq: "U R U' L' U R' U' L", builtin: true, scope: "shared" }
     ];
     let customMacros = (() => {
       try {
@@ -6397,16 +6587,56 @@
       const listEl = document.getElementById("macroList");
       listEl.innerHTML = "";
       const all = getOrderedAllMacros();
-      all.forEach((m, idx) => {
+      renderMacroTabsBar(all);
+      const visible = activeMacroTab === "all"
+        ? all
+        : all.filter((m) => getMacroScope(m) === activeMacroTab);
+      if (visible.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "macro-empty-hint";
+        empty.textContent = `「${formatMacroScopeLabel(activeMacroTab)}」分頁目前還沒有公式，下方新增會直接存到這頁喔！`;
+        listEl.appendChild(empty);
+        return;
+      }
+      visible.forEach((m, idx) => {
         const row = document.createElement("div");
         row.className = "macro-row";
         const meta = document.createElement("div");
         meta.className = "macro-meta";
+        const titleLine = document.createElement("div");
+        titleLine.className = "macro-title-line";
         const title = document.createElement("strong");
         title.textContent = m.name;
+        titleLine.appendChild(title);
+        const sc = getMacroScope(m);
+        if (m.builtin) {
+          const badge = document.createElement("span");
+          badge.className = "macro-scope-badge" + (sc !== "shared" ? " is-sized" : "");
+          badge.textContent = formatMacroScopeLabel(sc);
+          titleLine.appendChild(badge);
+        } else {
+          const scSel = document.createElement("select");
+          scSel.className = "macro-scope-select" + (sc !== "shared" ? " is-sized" : "");
+          scSel.title = "切換這組公式的階數分頁";
+          for (const opt of MACRO_SCOPE_OPTIONS) {
+            const o = document.createElement("option");
+            o.value = opt.value;
+            o.textContent = opt.label;
+            if (opt.value === sc) o.selected = true;
+            scSel.appendChild(o);
+          }
+          scSel.addEventListener("change", () => {
+            m.scope = normalizeMacroScope(scSel.value);
+            saveCustomMacros();
+            renderMacroList();
+            if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
+            showToast(`已將「${m.name}」歸類到 ${formatMacroScopeLabel(m.scope)}`);
+          });
+          titleLine.appendChild(scSel);
+        }
         const code = document.createElement("code");
         code.textContent = m.seq;
-        meta.appendChild(title);
+        meta.appendChild(titleLine);
         meta.appendChild(code);
 
         const acts = document.createElement("div");
@@ -6443,13 +6673,18 @@
         acts.appendChild(invBtn);
 
         const moveOrder = (delta) => {
-          const keys = all.map(getMacroKey);
           const target = idx + delta;
-          if (target < 0 || target >= keys.length) return;
-          const tmp = keys[target];
-          keys[target] = keys[idx];
-          keys[idx] = tmp;
-          macroOrder = keys;
+          if (target < 0 || target >= visible.length) return;
+          const fullKeys = all.map(getMacroKey);
+          const kA = getMacroKey(visible[idx]);
+          const kB = getMacroKey(visible[target]);
+          const iA = fullKeys.indexOf(kA);
+          const iB = fullKeys.indexOf(kB);
+          if (iA < 0 || iB < 0) return;
+          const tmp = fullKeys[iA];
+          fullKeys[iA] = fullKeys[iB];
+          fullKeys[iB] = tmp;
+          macroOrder = fullKeys;
           saveMacroOrder();
           renderMacroList();
           if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
@@ -6474,8 +6709,8 @@
         downBtn.style.fontSize = "11px";
         downBtn.textContent = "↓";
         downBtn.title = "往下移";
-        downBtn.disabled = idx >= all.length - 1;
-        downBtn.style.opacity = idx >= all.length - 1 ? "0.35" : "1";
+        downBtn.disabled = idx >= visible.length - 1;
+        downBtn.style.opacity = idx >= visible.length - 1 ? "0.35" : "1";
         downBtn.addEventListener("click", () => moveOrder(1));
         acts.appendChild(downBtn);
 
@@ -6561,6 +6796,8 @@
       const seqInput = document.getElementById("macroSeqInput");
       const nameInput = document.getElementById("macroNameInput");
       if (seqInput) seqInput.value = seqStr;
+      activeMacroTab = String(cubeSize);
+      syncMacroScopeSelectFromTab();
       renderMacroList();
       document.getElementById("macrosModal").classList.remove("hidden");
       document.body.classList.add("modal-open");
@@ -6575,6 +6812,9 @@
     });
 
     document.getElementById("openMacrosBtn").addEventListener("click", () => {
+      const hasCurrentSize = getOrderedAllMacros().some((m) => getMacroScope(m) === String(cubeSize));
+      activeMacroTab = hasCurrentSize ? String(cubeSize) : "all";
+      syncMacroScopeSelectFromTab();
       renderMacroList();
       document.getElementById("macrosModal").classList.remove("hidden");
       document.body.classList.add("modal-open");
@@ -7153,9 +7393,9 @@
     function renderZoomMacroDock() {
       if (!zoomMacroRow) return;
       zoomMacroRow.innerHTML = "";
-      const all = getOrderedAllMacros();
+      const all = getOrderedAllMacros().filter((m) => macroMatchesSize(m, cubeSize));
       if (!all.length) {
-        if (zoomMacroStatus) zoomMacroStatus.textContent = "公式本目前是空的";
+        if (zoomMacroStatus) zoomMacroStatus.textContent = `${cubeSize}×${cubeSize} 目前沒有可用公式`;
         return;
       }
       for (const m of all) {
@@ -7712,7 +7952,9 @@
         showToast("請輸入有效步驟（例：直3+ 橫4- 或 R U R' U'）");
         return;
       }
-      const newMacro = { id: "c_" + Date.now(), name, seq, builtin: false };
+      const scopeSel = document.getElementById("macroScopeSelect");
+      const scope = normalizeMacroScope(scopeSel ? scopeSel.value : "shared");
+      const newMacro = { id: "c_" + Date.now(), name, seq, builtin: false, scope };
       customMacros.push(newMacro);
       macroOrder = [getMacroKey(newMacro), ...macroOrder.filter((k) => k !== getMacroKey(newMacro))];
       saveCustomMacros();
@@ -7720,15 +7962,21 @@
       if (typeof renderZoomMacroDock === "function") renderZoomMacroDock();
       document.getElementById("macroNameInput").value = "";
       document.getElementById("macroSeqInput").value = "";
+      if (activeMacroTab !== "all" && activeMacroTab !== scope) {
+        activeMacroTab = scope;
+      }
       renderMacroList();
-      showToast(`已儲存「${name}」`);
+      showToast(`已儲存「${name}」（${formatMacroScopeLabel(scope)}）`);
     });
 
     function formatMacrosBackupText() {
       const ordered = getOrderedAllMacros();
       const orderTokens = ordered.map((m) => m.builtin ? `builtin:${m.name}` : `custom:${encodeURIComponent(m.name)}`);
       const lines = [`#ORDER:${orderTokens.join(",")}`];
-      for (const m of customMacros) lines.push(`${m.name} | ${m.seq}`);
+      for (const m of customMacros) {
+        const sc = getMacroScope(m);
+        lines.push(sc === "shared" ? `${m.name} | ${m.seq}` : `${m.name} | ${m.seq} | ${formatMacroScopeLabel(sc)}`);
+      }
       return lines.join("\n");
     }
 
@@ -7737,13 +7985,14 @@
       const parsed = [];
       for (const line of lines) {
         if (line.startsWith("#")) continue;
-        const barIdx = line.indexOf("|");
-        if (barIdx === -1) continue;
-        const name = line.slice(0, barIdx).trim();
-        const rawSeq = line.slice(barIdx + 1).trim();
+        const parts = line.split("|").map((s) => s.trim());
+        if (parts.length < 2) continue;
+        const name = parts[0];
+        const rawSeq = parts[1];
+        const scope = normalizeMacroScope(parts[2] || "shared");
         const seq = /[直橫前]/.test(rawSeq) ? rawSeq : rawSeq.toUpperCase();
         if (!name || !resolveUnifiedMacroMoves(seq)) continue;
-        parsed.push({ name: name.slice(0, 24), seq });
+        parsed.push({ name: name.slice(0, 24), seq, scope });
       }
       return parsed;
     }
@@ -7788,7 +8037,7 @@
       for (const it of items) {
         const dup = customMacros.some((m) => m.name === it.name && m.seq === it.seq);
         if (dup) continue;
-        const impMacro = { id: "c_" + Date.now() + "_" + added, name: it.name, seq: it.seq, builtin: false };
+        const impMacro = { id: "c_" + Date.now() + "_" + added, name: it.name, seq: it.seq, builtin: false, scope: normalizeMacroScope(it.scope) };
         customMacros.push(impMacro);
         const firstDefaultIdx = macroOrder.findIndex((k) => k.startsWith("builtin:"));
         if (firstDefaultIdx >= 0) {
