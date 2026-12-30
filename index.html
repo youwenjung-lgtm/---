@@ -2289,6 +2289,7 @@
               <option value="imax">裸視：弧面 IMAX</option>
               <option value="contour">裸視：放射波紋浮雕</option>
               <option value="dots">裸視：全像點陣粒子</option>
+              <option value="halftone">裸視：圓點網版遮罩</option>
               <option value="pyramid">裸視：四面浮空投影（金字塔）</option>
               <option value="prism">裸視：分光稜鏡浮空（反射專用）</option>
               <option value="kaleido">裸視：萬花筒對稱投影</option>
@@ -2337,6 +2338,16 @@
           <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             <button type="button" id="vpPrismFlipBtn" class="vp-mode-btn active" style="flex:1;">↕ 上下翻轉</button>
             <button type="button" id="vpPrismFeatherBtn" class="vp-mode-btn active" style="flex:1;">✨ 柔邊浮空</button>
+          </div>
+        </div>
+        <div id="vpHalftoneRow" class="hidden" style="margin-top:9px; padding-top:9px; border-top:1px solid #334155; display:flex; flex-direction:column; gap:7px; font-size:12px; color:#cbd5e1;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="white-space:nowrap;">⚫ 圓點間距</span>
+            <input type="range" id="vpHalftoneSlider" min="14" max="46" step="2" value="26" style="flex:1; accent-color:#3b82f6;" />
+            <span id="vpHalftoneVal" style="font-variant-numeric:tabular-nums; min-width:34px; text-align:right; color:#93c5fd; font-weight:700;">26px</span>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" id="vpHalftoneStyleBtn" class="vp-mode-btn active" style="flex:1;">◉ 穿孔圓點遮罩</button>
           </div>
         </div>
         <div style="margin-top:9px; padding-top:9px; border-top:1px solid #334155; display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
@@ -7643,6 +7654,26 @@
           notify(`分光稜鏡翻轉：${prismFlipMode === "v" ? "上下翻轉（適合平放手機）" : (prismFlipMode === "h" ? "左右翻轉（適合側放稜鏡）" : "不翻轉")}`);
         });
       }
+      const halftoneRow = document.getElementById("vpHalftoneRow");
+      const halftoneSlider = document.getElementById("vpHalftoneSlider");
+      const halftoneVal = document.getElementById("vpHalftoneVal");
+      const halftoneStyleBtn = document.getElementById("vpHalftoneStyleBtn");
+      let halftoneCell = 26;
+      let halftoneStyle = "mask"; // "mask" 穿孔圓點遮罩（影片＋彩色圓點網格） / "bw" 亮度縮放黑點
+      if (halftoneSlider) {
+        halftoneSlider.addEventListener("input", () => {
+          halftoneCell = Number(halftoneSlider.value) || 26;
+          if (halftoneVal) halftoneVal.textContent = `${halftoneCell}px`;
+          if (typeof forceCanvasRedraw === "function") forceCanvasRedraw();
+        });
+      }
+      if (halftoneStyleBtn) {
+        halftoneStyleBtn.addEventListener("click", () => {
+          halftoneStyle = halftoneStyle === "mask" ? "bw" : "mask";
+          halftoneStyleBtn.textContent = halftoneStyle === "mask" ? "◉ 穿孔圓點遮罩" : "● 暗部黑點網屏";
+          if (typeof forceCanvasRedraw === "function") forceCanvasRedraw();
+        });
+      }
       if (prismFeatherBtn) {
         prismFeatherBtn.addEventListener("click", () => {
           prismFeather = !prismFeather;
@@ -7763,7 +7794,7 @@
       }
 
       function isCanvas3dMode(m) {
-        return m === "depth" || m === "imax" || m === "contour" || m === "dots" || m === "pyramid" || m === "prism" || m === "kaleido" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube" || m === "pyr3d";
+        return m === "depth" || m === "imax" || m === "contour" || m === "dots" || m === "halftone" || m === "pyramid" || m === "prism" || m === "kaleido" || m === "cross" || m === "sbs" || m === "anaglyph" || m === "cube" || m === "pyr3d";
       }
 
       function draw3dFrame() {
@@ -8010,6 +8041,80 @@
                 ctx3d.beginPath();
                 ctx3d.arc(x, y, rad, 0, Math.PI * 2);
                 ctx3d.fill();
+              }
+            }
+          } else if (mode3d === "halftone") {
+            const cw = Math.min(720, vw);
+            const ch = Math.round(cw * (vh / vw));
+            if (canvas3d.width !== cw || canvas3d.height !== ch) {
+              canvas3d.width = cw;
+              canvas3d.height = ch;
+            }
+            const cell = Math.max(12, Math.min(52, Math.round(halftoneCell * (cw / 480))));
+            const cols = Math.ceil(cw / cell);
+            const rows = Math.ceil(ch / cell);
+            if (!window._vpHtSamp) {
+              window._vpHtSamp = document.createElement("canvas");
+              window._vpHtSampCtx = window._vpHtSamp.getContext("2d", { willReadFrequently: true });
+            }
+            const sc = window._vpHtSamp;
+            const sctx = window._vpHtSampCtx;
+            if (sc.width !== cols || sc.height !== rows) {
+              sc.width = cols;
+              sc.height = rows;
+            }
+            sctx.drawImage(video, 0, 0, cols, rows);
+            const data = sctx.getImageData(0, 0, cols, rows).data;
+
+            // 輕微視差偏移（手機傾斜或拖曳會讓圓點網格與底層影片產生立體錯位感）
+            const ox = Math.max(-10, Math.min(10, tiltY * 0.45));
+            const oy = Math.max(-10, Math.min(10, tiltX * 0.45));
+
+            ctx3d.fillStyle = "#000000";
+            ctx3d.fillRect(0, 0, cw, ch);
+
+            if (halftoneStyle === "mask") {
+              // 底層：完整清晰影片
+              ctx3d.drawImage(video, 0, 0, cw, ch);
+              // 上層：略微柔化＋微透亮的網版圓點（暗部呈現黑圓點、亮部呈現膚色/白圓點）
+              const rad = cell * 0.39;
+              ctx3d.save();
+              ctx3d.beginPath();
+              for (let r = 0; r < rows; r++) {
+                const cy = r * cell + cell * 0.5 + oy * 0.35;
+                for (let c = 0; c < cols; c++) {
+                  const i = (r * cols + c) * 4;
+                  const red = data[i], grn = data[i + 1], blu = data[i + 2];
+                  const lum = (red * 0.299 + grn * 0.587 + blu * 0.114) / 255;
+                  const cx = c * cell + cell * 0.5 + ox * 0.35;
+                  // 暗處偏深黑圓點，亮處依原色柔化填滿並稍微縮放製造透視立體感
+                  const rr = rad * (0.86 + (1 - lum) * 0.18);
+                  const shade = lum < 0.32 ? 0.28 : (lum < 0.55 ? 0.72 : 0.96);
+                  const cr = Math.round(red * shade);
+                  const cg = Math.round(grn * shade);
+                  const cb = Math.round(blu * shade);
+                  ctx3d.fillStyle = `rgb(${cr},${cg},${cb})`;
+                  ctx3d.beginPath();
+                  ctx3d.arc(cx, cy, rr, 0, Math.PI * 2);
+                  ctx3d.fill();
+                }
+              }
+              ctx3d.restore();
+            } else {
+              // 暗部黑點網屏：越暗的區域圓點越大，越亮越細小
+              ctx3d.drawImage(video, 0, 0, cw, ch);
+              ctx3d.fillStyle = "#09090b";
+              for (let r = 0; r < rows; r++) {
+                const cy = r * cell + cell * 0.5 + oy * 0.35;
+                for (let c = 0; c < cols; c++) {
+                  const i = (r * cols + c) * 4;
+                  const lum = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) / 255;
+                  const rr = Math.max(0.8, (1 - lum) * cell * 0.48);
+                  const cx = c * cell + cell * 0.5 + ox * 0.35;
+                  ctx3d.beginPath();
+                  ctx3d.arc(cx, cy, rr, 0, Math.PI * 2);
+                  ctx3d.fill();
+                }
               }
             }
           } else if (mode3d === "pyramid") {
@@ -8282,6 +8387,7 @@
         if (pyr3dScene) pyr3dScene.classList.toggle("hidden", nextMode !== "pyr3d");
         if (pyramidRow) pyramidRow.classList.toggle("hidden", nextMode !== "pyramid");
         if (prismRow) prismRow.classList.toggle("hidden", nextMode !== "prism");
+        if (halftoneRow) halftoneRow.classList.toggle("hidden", nextMode !== "halftone");
         if (crossFitBtn) crossFitBtn.classList.toggle("hidden", nextMode !== "cross");
         quick3dBtn.classList.toggle("active", nextMode !== "2d");
         stop3dLoop();
@@ -8383,6 +8489,17 @@
             if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
           }
           if (announce) notify("已切換為：全像點陣粒子（傾斜或拖曳感受景深）");
+        } else if (nextMode === "halftone") {
+          chip3d.textContent = "裸視・圓點網版遮罩";
+          chip3d.classList.remove("hidden");
+          stage.style.transform = "";
+          ensureGyroPermission(false);
+          if (hasTrack) {
+            video.classList.add("hidden");
+            canvas3d.classList.remove("hidden");
+            if (!overlay.classList.contains("hidden")) raf3dId = requestAnimationFrame(draw3dFrame);
+          }
+          if (announce) notify("已切換為：圓點網版遮罩（傾斜手機可感受網格視差，可調圓點間距）");
         } else if (nextMode === "pyramid") {
           chip3d.textContent = "裸視・四面浮空投影";
           chip3d.classList.remove("hidden");
@@ -8950,7 +9067,7 @@
         muteBtn.textContent = video.muted ? "🔇" : "🔊";
       });
       function forceCanvasRedraw() {
-        if ((mode3d === "cross" || mode3d === "prism") && tracks.length > 0 && currentIndex >= 0 && !overlay.classList.contains("hidden")) {
+        if ((mode3d === "cross" || mode3d === "prism" || mode3d === "halftone") && tracks.length > 0 && currentIndex >= 0 && !overlay.classList.contains("hidden")) {
           if (video.readyState >= 2) {
             const wasPaused = video.paused;
             if (wasPaused) {
