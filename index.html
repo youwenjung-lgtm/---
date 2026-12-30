@@ -1876,7 +1876,7 @@
         <h1>🎨 梵谷照片魔方</h1>
         <select id="sizeSelect" class="size-select" aria-label="選擇魔方階數">
           <option value="2">2×2</option>
-          <option value="3">3×3</option>
+          <option value="3">3×3↑ 相容高階</option>
           <option value="4" selected>4×4</option>
           <option value="5">5×5</option>
           <option value="6">6×6</option>
@@ -6315,7 +6315,7 @@
     const MACRO_SCOPE_OPTIONS = [
       { value: "shared", label: "共用" },
       { value: "2", label: "2×2" },
-      { value: "3", label: "3×3" },
+      { value: "3", label: "3×3↑" },
       { value: "4", label: "4×4" },
       { value: "5", label: "5×5" },
       { value: "6", label: "6×6" },
@@ -6336,11 +6336,32 @@
     }
     function formatMacroScopeLabel(scope) {
       const sc = normalizeMacroScope(scope);
-      return sc === "shared" ? "共用" : `${sc}×${sc}`;
+      if (sc === "shared") return "共用";
+      if (sc === "3") return "3×3↑";
+      return `${sc}×${sc}`;
+    }
+    function is3x3CompatibleFormula(seqStr) {
+      const cleaned = (seqStr || "").replace(/[’‘]/g, "'").replace(/[，,]/g, " ").trim();
+      if (!cleaned) return false;
+      const parts = cleaned.split(/\s+/);
+      for (const tok of parts) {
+        const zh = tok.match(/^([直橫前])(\d+)(\+|-|\(180°\)|180°|2)$/);
+        if (zh) {
+          const num = parseInt(zh[2], 10);
+          if (num < 1 || num > 3) return false;
+          continue;
+        }
+        const std = tok.match(/^([UDRLFB])(['2]?)$/);
+        if (std) continue;
+        return false;
+      }
+      return true;
     }
     function macroMatchesSize(m, size) {
       const sc = getMacroScope(m);
-      return sc === "shared" || sc === String(size);
+      if (sc === "shared") return true;
+      if (sc === "3" && size >= 3 && is3x3CompatibleFormula(m && m.seq)) return true;
+      return sc === String(size);
     }
     function syncMacroScopeSelectFromTab() {
       const sel = document.getElementById("macroScopeSelect");
@@ -6449,7 +6470,21 @@
       return sel ? (parseInt(sel.value, 10) || 550) : 550;
     }
 
-    function resolveZhSequenceForCurrentView(seqStr, n) {
+    function expandZhLayerIndices(num1Based, n, sourceScope) {
+      const max = n - 1;
+      const sc = normalizeMacroScope(sourceScope);
+      if (sc === "3" && n > 3 && num1Based >= 1 && num1Based <= 3) {
+        if (num1Based === 1) return [0];
+        if (num1Based === 3) return [max];
+        const mids = [];
+        for (let k = 1; k < max; k++) mids.push(k);
+        return mids;
+      }
+      const k = num1Based - 1;
+      if (k < 0 || k > max) return null;
+      return [k];
+    }
+    function resolveZhSequenceForCurrentView(seqStr, n, sourceScope) {
       const cleaned = (seqStr || "")
         .replace(/[’‘]/g, "'")
         .replace(/[，,]/g, " ")
@@ -6469,16 +6504,17 @@
         const zh = tok.match(/^([直橫前])(\d+)(\+|-|\(180°\)|180°|2)$/);
         if (zh) {
           const kind = zh[1];
-          const k = parseInt(zh[2], 10) - 1;
-          if (k < 0 || k > max) return null;
+          const num1 = parseInt(zh[2], 10);
+          const ks = expandZhLayerIndices(num1, n, sourceScope);
+          if (!ks || ks.length === 0) return null;
           const ax = kind === "直" ? wR : (kind === "橫" ? wU : wF);
           const plusDir = kind === "直" ? dirR : (kind === "橫" ? dirU : dirF);
-          const layer = ax.sign > 0 ? k : (max - k);
-          if (zh[3] === "+") out.push({ axis: ax.axis, layer, dir: plusDir });
-          else if (zh[3] === "-") out.push({ axis: ax.axis, layer, dir: -plusDir });
-          else {
-            out.push({ axis: ax.axis, layer, dir: plusDir });
-            out.push({ axis: ax.axis, layer, dir: plusDir });
+          const turns = zh[3] === "+" ? [plusDir] : (zh[3] === "-" ? [-plusDir] : [plusDir, plusDir]);
+          for (const d of turns) {
+            for (const k of ks) {
+              const layer = ax.sign > 0 ? k : (max - k);
+              out.push({ axis: ax.axis, layer, dir: d });
+            }
           }
           continue;
         }
@@ -6495,10 +6531,10 @@
       return out.length > 0 ? out : null;
     }
 
-    function resolveUnifiedMacroMoves(seqStr) {
+    function resolveUnifiedMacroMoves(seqStr, sourceScope) {
       const hasZh = /[直橫前]/.test(seqStr || "");
       if (hasZh) {
-        const ms = resolveZhSequenceForCurrentView(seqStr, cubeSize);
+        const ms = resolveZhSequenceForCurrentView(seqStr, cubeSize, sourceScope);
         return ms ? { moves: ms, isFixedWorld: false } : null;
       }
       const tokens = parseMacroSequence(seqStr);
@@ -6541,8 +6577,8 @@
     }
 
         let macroTimerId = null;
-    function runMacroSequence(seqStr, name) {
-      const res = resolveUnifiedMacroMoves(seqStr);
+    function runMacroSequence(seqStr, name, scope) {
+      const res = resolveUnifiedMacroMoves(seqStr, scope);
       if (!res) { showToast("公式格式有誤（支援 直/橫/前 或 U D R L F B）"); return; }
       if (macroTimerId) { clearInterval(macroTimerId); macroTimerId = null; }
       const moves = res.moves;
@@ -6564,8 +6600,8 @@
       }, delay);
     }
 
-    function stepMacroSequence(seqStr, name) {
-      const res = resolveUnifiedMacroMoves(seqStr);
+    function stepMacroSequence(seqStr, name, scope) {
+      const res = resolveUnifiedMacroMoves(seqStr, scope);
       if (!res) { showToast("公式格式有誤（支援 直/橫/前 或 U D R L F B）"); return; }
       if (macroTimerId) { clearInterval(macroTimerId); macroTimerId = null; }
       const opt = optimizeMoves(res.moves);
@@ -6649,7 +6685,7 @@
         runBtn.style.fontSize = "11px";
         runBtn.textContent = "▶";
         runBtn.title = "依速度自動執行";
-        runBtn.addEventListener("click", () => runMacroSequence(m.seq, m.name));
+        runBtn.addEventListener("click", () => runMacroSequence(m.seq, m.name, getMacroScope(m)));
         acts.appendChild(runBtn);
 
         const pinBtn = document.createElement("button");
@@ -6659,7 +6695,7 @@
         pinBtn.style.fontSize = "11px";
         pinBtn.textContent = "載入";
         pinBtn.title = "釘選到主頁方便步進或執行";
-        pinBtn.addEventListener("click", () => loadMacroToMainBar(m.seq, m.name));
+        pinBtn.addEventListener("click", () => loadMacroToMainBar(m.seq, m.name, getMacroScope(m)));
         acts.appendChild(pinBtn);
 
         const invBtn = document.createElement("button");
@@ -6669,7 +6705,7 @@
         invBtn.style.fontSize = "11px";
         invBtn.textContent = "⇄";
         invBtn.title = "逆向執行此公式";
-        invBtn.addEventListener("click", () => runMacroSequence(invertMacroSeq(m.seq), `${m.name}（逆向）`));
+        invBtn.addEventListener("click", () => runMacroSequence(invertMacroSeq(m.seq), `${m.name}（逆向）`, getMacroScope(m)));
         acts.appendChild(invBtn);
 
         const moveOrder = (delta) => {
@@ -6954,8 +6990,8 @@
       }
     }
 
-    function loadMacroToMainBar(seqStr, name) {
-      const res = resolveUnifiedMacroMoves(seqStr);
+    function loadMacroToMainBar(seqStr, name, scope) {
+      const res = resolveUnifiedMacroMoves(seqStr, scope);
       if (!res) { showToast("公式格式有誤（支援 直/橫/前 或 U D R L F B）"); return; }
       stopLoadedMacroTimer();
       stopSolver();
@@ -6973,6 +7009,7 @@
       loadedMacro = {
         name,
         seq: seqStr,
+        scope: normalizeMacroScope(scope),
         tokens: expandedTokens.length === res.moves.length ? expandedTokens : res.moves.map((_, i) => `#${i + 1}`),
         moves: res.moves,
         isFixedWorld: res.isFixedWorld,
@@ -6994,7 +7031,7 @@
       }
       // 每次從第 0 步重新開始時重新解析（固定視角或依當下視角皆準確）
       if (loadedMacro.idx === 0 && !loadedMacro.isFixedWorld) {
-        const refreshed = resolveUnifiedMacroMoves(loadedMacro.seq);
+        const refreshed = resolveUnifiedMacroMoves(loadedMacro.seq, loadedMacro.scope);
         if (refreshed) loadedMacro.moves = refreshed.moves;
       }
       const mv = loadedMacro.moves[loadedMacro.idx++];
@@ -7219,7 +7256,7 @@
       const st = getOrInitZoomMacroState(m);
       resetOtherZoomMacroStates(st.key);
       if (!st.moves || st.idx === 0 || st.done || st.idx >= st.moves.length) {
-        const res = resolveUnifiedMacroMoves(m.seq);
+        const res = resolveUnifiedMacroMoves(m.seq, getMacroScope(m));
         if (!res || !res.moves.length) {
           if (zoomMacroStatus) zoomMacroStatus.textContent = `格式錯誤：${m.name}`;
           return false;
@@ -7249,7 +7286,7 @@
       const st = getOrInitZoomMacroState(m);
       const canResume = !!(st.moves && st.moves.length > 0 && st.idx > 0 && !st.done && st.idx < st.moves.length);
       if (!canResume) {
-        const res = resolveUnifiedMacroMoves(m.seq);
+        const res = resolveUnifiedMacroMoves(m.seq, getMacroScope(m));
         if (!res || !res.moves.length) {
           if (zoomMacroStatus) zoomMacroStatus.textContent = `格式錯誤：${m.name}`;
           return;
@@ -7407,8 +7444,12 @@
         btn.textContent = getMacroFirstChar(m.name);
         const badge = document.createElement("span");
         badge.className = "zoom-macro-badge";
-        badge.textContent = String(countMacroExpandedSteps(m.seq));
-        btn.dataset.totalSteps = String(countMacroExpandedSteps(m.seq));
+        const resolvedForBadge = (getMacroScope(m) === "3" && cubeSize > 3 && /[直橫前]/.test(m.seq))
+          ? resolveUnifiedMacroMoves(m.seq, "3")
+          : null;
+        const stepCount = resolvedForBadge ? resolvedForBadge.moves.length : countMacroExpandedSteps(m.seq);
+        badge.textContent = String(stepCount);
+        btn.dataset.totalSteps = String(stepCount);
         btn.appendChild(badge);
         btn.setAttribute("aria-label", m.name);
         btn.setAttribute("title", m.name);
