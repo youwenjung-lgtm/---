@@ -2251,7 +2251,8 @@
             <input type="range" id="vpSeekBar" class="vp-seek-bar" min="0" max="100" step="0.1" value="0" />
             <span id="vpTimeLabel" class="vp-time-label">0:00 / 0:00</span>
             <button type="button" id="vpCrossFitBtn" class="vp-ctrl-btn hidden" title="交叉視法切換：等比完整 / 按比例填滿" style="font-size:11px; padding:3px 6px;">等比</button>
-            <button type="button" id="vp3dQuickBtn" class="vp-ctrl-btn" title="切換 3D 模式">3D</button>
+            <button type="button" id="vp3dQuickBtn" class="vp-ctrl-btn" title="切換 3D 效果">3D</button>
+            <button type="button" id="vp3dOffBtn" class="vp-ctrl-btn hidden" title="關閉 3D 效果回到 2D" style="font-size:11px; padding:3px 6px; color:#fca5a5;">關3D</button>
             <button type="button" id="vpMuteBtn" class="vp-ctrl-btn" title="靜音">🔊</button>
             <button type="button" id="vpCinemaBtn" class="vp-ctrl-btn" title="滿版全螢幕">⛶</button>
           </div>
@@ -2348,6 +2349,7 @@
           </div>
           <div style="display:flex; gap:6px; align-items:center;">
             <button type="button" id="vpHalftoneStyleBtn" class="vp-mode-btn active" style="flex:1;">◉ 穿孔圓點遮罩</button>
+            <button type="button" id="vpHalftoneCaptureBtn" class="vp-mode-btn" title="抓取目前畫面當作固定圓點封面">📸 重取封面</button>
           </div>
         </div>
         <div style="margin-top:9px; padding-top:9px; border-top:1px solid #334155; display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
@@ -7529,6 +7531,7 @@
       const seekBar = document.getElementById("vpSeekBar");
       const timeLabel = document.getElementById("vpTimeLabel");
       const quick3dBtn = document.getElementById("vp3dQuickBtn");
+      const off3dBtn = document.getElementById("vp3dOffBtn");
       const muteBtn = document.getElementById("vpMuteBtn");
       const cinemaBtn = document.getElementById("vpCinemaBtn");
       const crossFitBtn = document.getElementById("vpCrossFitBtn");
@@ -7658,12 +7661,25 @@
       const halftoneSlider = document.getElementById("vpHalftoneSlider");
       const halftoneVal = document.getElementById("vpHalftoneVal");
       const halftoneStyleBtn = document.getElementById("vpHalftoneStyleBtn");
+      const halftoneCaptureBtn = document.getElementById("vpHalftoneCaptureBtn");
       let halftoneCell = 26;
-      let halftoneStyle = "mask"; // "mask" 穿孔圓點遮罩（影片＋彩色圓點網格） / "bw" 亮度縮放黑點
+      let halftoneStyle = "mask"; // "mask" 穿孔圓點遮罩（靜態封面圓點＋底層動態影片） / "bw" 亮度縮放黑點
+      let htCache = { trackIdx: -1, cw: 0, ch: 0, cell: 0, style: "", maskCanvas: null, coverData: null, cols: 0, rows: 0 };
+
+      function invalidateHalftoneCover(clearCover = false) {
+        htCache.cell = 0;
+        htCache.style = "";
+        if (clearCover) {
+          htCache.trackIdx = -1;
+          htCache.coverData = null;
+        }
+      }
+
       if (halftoneSlider) {
         halftoneSlider.addEventListener("input", () => {
           halftoneCell = Number(halftoneSlider.value) || 26;
           if (halftoneVal) halftoneVal.textContent = `${halftoneCell}px`;
+          invalidateHalftoneCover(false);
           if (typeof forceCanvasRedraw === "function") forceCanvasRedraw();
         });
       }
@@ -7671,7 +7687,15 @@
         halftoneStyleBtn.addEventListener("click", () => {
           halftoneStyle = halftoneStyle === "mask" ? "bw" : "mask";
           halftoneStyleBtn.textContent = halftoneStyle === "mask" ? "◉ 穿孔圓點遮罩" : "● 暗部黑點網屏";
+          invalidateHalftoneCover(false);
           if (typeof forceCanvasRedraw === "function") forceCanvasRedraw();
+        });
+      }
+      if (halftoneCaptureBtn) {
+        halftoneCaptureBtn.addEventListener("click", () => {
+          invalidateHalftoneCover(true);
+          if (typeof forceCanvasRedraw === "function") forceCanvasRedraw();
+          notify("已用目前畫面重新建立固定圓點封面");
         });
       }
       if (prismFeatherBtn) {
@@ -8053,70 +8077,81 @@
             const cell = Math.max(12, Math.min(52, Math.round(halftoneCell * (cw / 480))));
             const cols = Math.ceil(cw / cell);
             const rows = Math.ceil(ch / cell);
-            if (!window._vpHtSamp) {
-              window._vpHtSamp = document.createElement("canvas");
-              window._vpHtSampCtx = window._vpHtSamp.getContext("2d", { willReadFrequently: true });
-            }
-            const sc = window._vpHtSamp;
-            const sctx = window._vpHtSampCtx;
-            if (sc.width !== cols || sc.height !== rows) {
+
+            // 每個影片只擷取一次封面幀來建立固定圓點網格，徹底避免圓點隨畫面閃爍
+            const needCover = !htCache.coverData || htCache.trackIdx !== currentIndex || htCache.cols !== cols || htCache.rows !== rows;
+            if (needCover) {
+              if (!window._vpHtSamp) {
+                window._vpHtSamp = document.createElement("canvas");
+                window._vpHtSampCtx = window._vpHtSamp.getContext("2d", { willReadFrequently: true });
+              }
+              const sc = window._vpHtSamp;
+              const sctx = window._vpHtSampCtx;
               sc.width = cols;
               sc.height = rows;
+              sctx.drawImage(video, 0, 0, cols, rows);
+              htCache.coverData = sctx.getImageData(0, 0, cols, rows).data;
+              htCache.trackIdx = currentIndex;
+              htCache.cols = cols;
+              htCache.rows = rows;
+              htCache.cell = 0; // 觸發重繪靜態圓點遮罩
             }
-            sctx.drawImage(video, 0, 0, cols, rows);
-            const data = sctx.getImageData(0, 0, cols, rows).data;
 
-            // 輕微視差偏移（手機傾斜或拖曳會讓圓點網格與底層影片產生立體錯位感）
+            const needMask = !htCache.maskCanvas || htCache.cw !== cw || htCache.ch !== ch || htCache.cell !== cell || htCache.style !== halftoneStyle;
+            if (needMask) {
+              if (!htCache.maskCanvas) htCache.maskCanvas = document.createElement("canvas");
+              const mc = htCache.maskCanvas;
+              mc.width = cw;
+              mc.height = ch;
+              const mctx = mc.getContext("2d");
+              mctx.clearRect(0, 0, cw, ch);
+              const data = htCache.coverData;
+
+              if (halftoneStyle === "mask") {
+                const rad = cell * 0.39;
+                for (let r = 0; r < rows; r++) {
+                  const cy = r * cell + cell * 0.5;
+                  for (let c = 0; c < cols; c++) {
+                    const i = (r * cols + c) * 4;
+                    const red = data[i], grn = data[i + 1], blu = data[i + 2];
+                    const lum = (red * 0.299 + grn * 0.587 + blu * 0.114) / 255;
+                    const cx = c * cell + cell * 0.5;
+                    const rr = rad * (0.86 + (1 - lum) * 0.18);
+                    const shade = lum < 0.32 ? 0.28 : (lum < 0.55 ? 0.72 : 0.96);
+                    mctx.fillStyle = `rgb(${Math.round(red * shade)},${Math.round(grn * shade)},${Math.round(blu * shade)})`;
+                    mctx.beginPath();
+                    mctx.arc(cx, cy, rr, 0, Math.PI * 2);
+                    mctx.fill();
+                  }
+                }
+              } else {
+                mctx.fillStyle = "#09090b";
+                for (let r = 0; r < rows; r++) {
+                  const cy = r * cell + cell * 0.5;
+                  for (let c = 0; c < cols; c++) {
+                    const i = (r * cols + c) * 4;
+                    const lum = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) / 255;
+                    const rr = Math.max(0.8, (1 - lum) * cell * 0.48);
+                    const cx = c * cell + cell * 0.5;
+                    mctx.beginPath();
+                    mctx.arc(cx, cy, rr, 0, Math.PI * 2);
+                    mctx.fill();
+                  }
+                }
+              }
+              htCache.cw = cw;
+              htCache.ch = ch;
+              htCache.cell = cell;
+              htCache.style = halftoneStyle;
+            }
+
+            // 輕微視差偏移（傾斜手機或拖曳時，固定圓點封面與動態底層影片錯位）
             const ox = Math.max(-10, Math.min(10, tiltY * 0.45));
             const oy = Math.max(-10, Math.min(10, tiltX * 0.45));
-
             ctx3d.fillStyle = "#000000";
             ctx3d.fillRect(0, 0, cw, ch);
-
-            if (halftoneStyle === "mask") {
-              // 底層：完整清晰影片
-              ctx3d.drawImage(video, 0, 0, cw, ch);
-              // 上層：略微柔化＋微透亮的網版圓點（暗部呈現黑圓點、亮部呈現膚色/白圓點）
-              const rad = cell * 0.39;
-              ctx3d.save();
-              ctx3d.beginPath();
-              for (let r = 0; r < rows; r++) {
-                const cy = r * cell + cell * 0.5 + oy * 0.35;
-                for (let c = 0; c < cols; c++) {
-                  const i = (r * cols + c) * 4;
-                  const red = data[i], grn = data[i + 1], blu = data[i + 2];
-                  const lum = (red * 0.299 + grn * 0.587 + blu * 0.114) / 255;
-                  const cx = c * cell + cell * 0.5 + ox * 0.35;
-                  // 暗處偏深黑圓點，亮處依原色柔化填滿並稍微縮放製造透視立體感
-                  const rr = rad * (0.86 + (1 - lum) * 0.18);
-                  const shade = lum < 0.32 ? 0.28 : (lum < 0.55 ? 0.72 : 0.96);
-                  const cr = Math.round(red * shade);
-                  const cg = Math.round(grn * shade);
-                  const cb = Math.round(blu * shade);
-                  ctx3d.fillStyle = `rgb(${cr},${cg},${cb})`;
-                  ctx3d.beginPath();
-                  ctx3d.arc(cx, cy, rr, 0, Math.PI * 2);
-                  ctx3d.fill();
-                }
-              }
-              ctx3d.restore();
-            } else {
-              // 暗部黑點網屏：越暗的區域圓點越大，越亮越細小
-              ctx3d.drawImage(video, 0, 0, cw, ch);
-              ctx3d.fillStyle = "#09090b";
-              for (let r = 0; r < rows; r++) {
-                const cy = r * cell + cell * 0.5 + oy * 0.35;
-                for (let c = 0; c < cols; c++) {
-                  const i = (r * cols + c) * 4;
-                  const lum = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) / 255;
-                  const rr = Math.max(0.8, (1 - lum) * cell * 0.48);
-                  const cx = c * cell + cell * 0.5 + ox * 0.35;
-                  ctx3d.beginPath();
-                  ctx3d.arc(cx, cy, rr, 0, Math.PI * 2);
-                  ctx3d.fill();
-                }
-              }
-            }
+            ctx3d.drawImage(video, 0, 0, cw, ch);
+            ctx3d.drawImage(htCache.maskCanvas, ox * 0.35, oy * 0.35);
           } else if (mode3d === "pyramid") {
             const sz = 520;
             if (canvas3d.width !== sz || canvas3d.height !== sz) {
@@ -8390,6 +8425,7 @@
         if (halftoneRow) halftoneRow.classList.toggle("hidden", nextMode !== "halftone");
         if (crossFitBtn) crossFitBtn.classList.toggle("hidden", nextMode !== "cross");
         quick3dBtn.classList.toggle("active", nextMode !== "2d");
+        if (off3dBtn) off3dBtn.classList.toggle("hidden", nextMode === "2d");
         stop3dLoop();
 
         const hasTrack = tracks.length > 0 && currentIndex >= 0;
@@ -8835,10 +8871,16 @@
 
       select3d.addEventListener("change", (e) => apply3dMode(e.target.value, true));
       quick3dBtn.addEventListener("click", () => {
-        const order = ["2d", "cube", "pyr3d", "gyro", "depth", "imax", "contour", "dots", "pyramid", "kaleido", "cross", "float", "sbs", "anaglyph"];
-        const next = order[(order.indexOf(mode3d) + 1) % order.length];
+        const order = ["cube", "pyr3d", "gyro", "depth", "imax", "contour", "dots", "halftone", "pyramid", "prism", "kaleido", "cross", "float", "sbs", "anaglyph"];
+        const idx = order.indexOf(mode3d);
+        const next = idx === -1 ? order[0] : order[(idx + 1) % order.length];
         apply3dMode(next, true);
       });
+      if (off3dBtn) {
+        off3dBtn.addEventListener("click", () => {
+          apply3dMode("2d", true);
+        });
+      }
 
       speedSelect.addEventListener("change", (e) => {
         currentSpeed = Number(e.target.value) || 1;
