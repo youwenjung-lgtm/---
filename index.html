@@ -1900,6 +1900,7 @@
         <div style="display:flex; gap:5px; align-items:center;">
           <button type="button" id="netModePhotoBtn" class="pill-toggle active" style="padding:3px 8px; font-size:11px;">🖼️ 照片</button>
           <button type="button" id="netModeVideoBtn" class="pill-toggle" style="padding:3px 8px; font-size:11px;">🎬 影片</button>
+          <button type="button" id="netPlayScrambledBtn" class="pill-toggle" style="padding:3px 8px; font-size:11px;" title="開啟後，魔方被打亂時影片一樣會繼續播放">▶ 打亂續播</button>
           <button type="button" id="restoreDefaultPhotosBtn" class="btn" style="padding:4px 8px; font-size:11px;">還原原圖</button>
         </div>
       </div>
@@ -3144,6 +3145,7 @@
     // === 六面影片模式（還原時自動播放＋有聲音，打亂時停格靜音） ===
     const faceVideos = {}; // key -> { video, url, canvas, ctx, name }
     let netPickMode = "photo"; // "photo" | "video"
+    let playVideosWhenScrambled = false;
     let cubeVideoRafId = 0;
 
     function getSolvedFaceSrcSet() {
@@ -3262,7 +3264,7 @@
       for (const k of keys) {
         const entry = faceVideos[k];
         if (!entry) continue;
-        if (solvedSet.has(k)) {
+        if (solvedSet.has(k) || playVideosWhenScrambled) {
           anyActive = true;
           entry.video.muted = false;
           if (entry.video.paused) {
@@ -5006,6 +5008,16 @@
     }
     if (netModePhotoBtn) netModePhotoBtn.addEventListener("click", () => setNetPickMode("photo"));
     if (netModeVideoBtn) netModeVideoBtn.addEventListener("click", () => setNetPickMode("video"));
+    const netPlayScrambledBtn = document.getElementById("netPlayScrambledBtn");
+    if (netPlayScrambledBtn) {
+      netPlayScrambledBtn.addEventListener("click", () => {
+        playVideosWhenScrambled = !playVideosWhenScrambled;
+        netPlayScrambledBtn.classList.toggle("active", playVideosWhenScrambled);
+        netPlayScrambledBtn.textContent = playVideosWhenScrambled ? "⏸ 打亂續播" : "▶ 打亂續播";
+        syncCubeFaceVideos();
+        showToast(playVideosWhenScrambled ? "已開啟：打亂時影片也會持續播放" : "已關閉：只有還原的面會播放");
+      });
+    }
 
     document.getElementById("netGrid").addEventListener("click", (e) => {
       const cell = e.target.closest(".net-cell[data-face]");
