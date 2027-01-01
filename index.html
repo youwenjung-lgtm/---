@@ -3643,6 +3643,17 @@
       return c;
     }
 
+    function drawTexturedQuadFast(ctx, img, dTL, dTR, dBL, cropX, cropY, cropW, cropH) {
+      // 高階貼紙在畫面上僅約 15~30px，使用單一平行四邊形變換免除 iOS Safari 昂貴的 ctx.clip() 軟體遮罩
+      const m11 = (dTR[0] - dTL[0]) / cropW;
+      const m21 = (dTR[1] - dTL[1]) / cropW;
+      const m12 = (dBL[0] - dTL[0]) / cropH;
+      const m22 = (dBL[1] - dTL[1]) / cropH;
+      ctx.setTransform(m11, m21, m12, m22, dTL[0], dTL[1]);
+      ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+
     function drawTexturedTriangle(ctx, img, sx0, sy0, sx1, sy1, sx2, sy2, dx0, dy0, dx1, dy1, dx2, dy2, cropX, cropY, cropW, cropH, padPx) {
       const lx0 = sx0 - cropX, ly0 = sy0 - cropY;
       const lx1 = sx1 - cropX, ly1 = sy1 - cropY;
@@ -3799,8 +3810,12 @@
             const sy0 = q.st.r * tileH;
             const sx1 = sx0 + tileW;
             const sy1 = sy0 + tileH;
-            drawTexturedTriangle(cubeCtx, tex, sx0, sy0, sx1, sy0, sx1, sy1, q.dTL[0], q.dTL[1], q.dTR[0], q.dTR[1], q.dBR[0], q.dBR[1], sx0, sy0, tileW, tileH, triPad);
-            drawTexturedTriangle(cubeCtx, tex, sx0, sy0, sx1, sy1, sx0, sy1, q.dTL[0], q.dTL[1], q.dBR[0], q.dBR[1], q.dBL[0], q.dBL[1], sx0, sy0, tileW, tileH, triPad);
+            if (cubeSize >= 5) {
+              drawTexturedQuadFast(cubeCtx, tex, q.dTL, q.dTR, q.dBL, sx0, sy0, tileW, tileH);
+            } else {
+              drawTexturedTriangle(cubeCtx, tex, sx0, sy0, sx1, sy0, sx1, sy1, q.dTL[0], q.dTL[1], q.dTR[0], q.dTR[1], q.dBR[0], q.dBR[1], sx0, sy0, tileW, tileH, triPad);
+              drawTexturedTriangle(cubeCtx, tex, sx0, sy0, sx1, sy1, sx0, sy1, q.dTL[0], q.dTL[1], q.dBR[0], q.dBR[1], q.dBL[0], q.dBL[1], sx0, sy0, tileW, tileH, triPad);
+            }
           } else {
             cubeCtx.beginPath();
             cubeCtx.moveTo(q.dTL[0], q.dTL[1]);
@@ -3987,7 +4002,14 @@
           "#4ade80"
         );
       }
-      if (!activeAnim) drawLiveNet();
+      if (!activeAnim && !document.body.classList.contains("zoom-mode")) {
+        const nowNetTs = performance.now();
+        const netInterval = cubeSize >= 6 ? 260 : (cubeSize >= 5 ? 140 : 60);
+        if (!window.__lastLiveNetDrawTs || (nowNetTs - window.__lastLiveNetDrawTs) >= netInterval) {
+          window.__lastLiveNetDrawTs = nowNetTs;
+          drawLiveNet();
+        }
+      }
     }
 
     // 即時繪製目前魔方六面十字展開狀態（含每格照片旋轉方向）
@@ -4075,7 +4097,8 @@
           const c = dot3(st.v, nf.fu);
           const d = dot3(st.v, nf.fv);
 
-          const img = faceImages[st.src];
+          const rawNetImg = faceImages[st.src];
+          const img = (rawNetImg && rawNetImg.complete && rawNetImg.naturalWidth > 0) ? getOptimizedFaceSource(rawNetImg, cubeSize >= 6 ? 240 : 320) : rawNetImg;
           if (blindCovered) {
             liveNetCtx.fillStyle = "#334155";
             liveNetCtx.fillRect(fx + col * tileSize, fy + row * tileSize, tileSize, tileSize);
@@ -4086,9 +4109,9 @@
               liveNetCtx.fillStyle = "#94a3b8";
               liveNetCtx.fillText("?", cx, cy);
             }
-          } else if (prefs.colorMode === "photo" && img && img.complete && img.naturalWidth > 0) {
-            const srcTileW = img.naturalWidth / cubeSize;
-            const srcTileH = img.naturalHeight / cubeSize;
+          } else if (prefs.colorMode === "photo" && img && (img.width || img.naturalWidth) > 0) {
+            const srcTileW = (img.width || img.naturalWidth) / cubeSize;
+            const srcTileH = (img.height || img.naturalHeight) / cubeSize;
             liveNetCtx.save();
             liveNetCtx.translate(cx, cy);
             liveNetCtx.transform(a, b, c, d, 0, 0);
@@ -5166,6 +5189,7 @@
       resetSolveTimer();
       updateScrambleBoxUI();
       viewMat = [...BASE_TILT];
+      window.__lastLiveNetDrawTs = 0;
       drawCube();
       saveState();
       showToast("已恢復成完整六面圖案");
