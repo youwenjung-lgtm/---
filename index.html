@@ -3319,6 +3319,8 @@
     function drawVideoToFaceCanvas(entry) {
       const v = entry.video;
       if (!v || v.readyState < 2 || !v.videoWidth || !v.videoHeight) return false;
+      if (entry.lastTime === v.currentTime) return false;
+      entry.lastTime = v.currentTime;
       const sz = entry.canvas.width;
       const minSide = Math.min(v.videoWidth, v.videoHeight);
       const sx = (v.videoWidth - minSide) / 2;
@@ -3489,24 +3491,31 @@
       }
     } catch (e) {}
 
-    function renderSaveSlotsUI() {
+    const __slotLabelCache = [null, null, null];
+    function formatSlotPillLabel(idx, size, moves) {
+      const mark = moves > 0 ? `(${moves}步)` : "";
+      return `槽 ${idx + 1} · ${size}×${size}${mark}`;
+    }
+    function renderSaveSlotsUI(forceRefreshAll) {
       const bar = document.getElementById("saveSlotsBar");
       if (!bar) return;
       bar.querySelectorAll(".slot-pill").forEach((btn) => {
         const idx = Number(btn.dataset.slot);
         btn.classList.toggle("active", idx === activeSlot);
-        let label = `槽 ${idx + 1} · 空`;
-        try {
-          const raw = localStorage.getItem(slotKey(idx));
-          if (raw) {
-            const p = JSON.parse(raw);
-            if (p && p.cubeSize >= 2 && p.cubeSize <= 9) {
-              const mark = p.userMoveCount > 0 ? `(${p.userMoveCount}步)` : "";
-              label = `槽 ${idx + 1} · ${p.cubeSize}×${p.cubeSize}${mark}`;
+        if (forceRefreshAll || !__slotLabelCache[idx]) {
+          let label = `槽 ${idx + 1} · 空`;
+          try {
+            const raw = localStorage.getItem(slotKey(idx));
+            if (raw) {
+              const p = JSON.parse(raw);
+              if (p && p.cubeSize >= 2 && p.cubeSize <= 9) {
+                label = formatSlotPillLabel(idx, p.cubeSize, Number(p.userMoveCount) || 0);
+              }
             }
-          }
-        } catch (e) {}
-        btn.textContent = label;
+          } catch (e) {}
+          __slotLabelCache[idx] = label;
+        }
+        btn.textContent = __slotLabelCache[idx];
       });
     }
 
@@ -3530,14 +3539,14 @@
         localStorage.setItem(slotKey(activeSlot), payload);
         localStorage.setItem(STORAGE_STATE_KEY, payload);
       } catch (e) {}
-      renderSaveSlotsUI();
+      renderSaveSlotsUI(true);
     }
 
     function loadState() {
       try {
         const raw = localStorage.getItem(slotKey(activeSlot));
         if (!raw) {
-          renderSaveSlotsUI();
+          renderSaveSlotsUI(true);
           return false;
         }
         const p = JSON.parse(raw);
@@ -3560,7 +3569,7 @@
         updateScrambleBoxUI();
         buildArrowButtons();
         updateStatusUI();
-        renderSaveSlotsUI();
+        renderSaveSlotsUI(true);
         return true;
       } catch (e) {
         return false;
@@ -3589,7 +3598,7 @@
         saveState();
       }
       drawCube();
-      renderSaveSlotsUI();
+      renderSaveSlotsUI(true);
       showToast(`已切換至存檔槽 ${activeSlot + 1}`);
     }
 
@@ -3651,7 +3660,6 @@
       const m22 = (dBL[1] - dTL[1]) / cropH;
       ctx.setTransform(m11, m21, m12, m22, dTL[0], dTL[1]);
       ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
 
     function drawTexturedTriangle(ctx, img, sx0, sy0, sx1, sy1, sx2, sy2, dx0, dy0, dx1, dy1, dx2, dy2, cropX, cropY, cropW, cropH, padPx) {
@@ -3827,6 +3835,7 @@
             cubeCtx.fill();
           }
         }
+        if (cubeSize >= 5 && isPhotoMode) cubeCtx.setTransform(1, 0, 0, 1, 0, 0);
         // 所有貼紙框線合併成單一次 stroke()，大幅降低高階繪圖呼叫次數
         cubeCtx.beginPath();
         for (const q of quads) {
@@ -4068,6 +4077,7 @@
 
       function dot3(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
 
+      const surfaceCubelets = cubelets.filter((cb) => cb.stickers && cb.stickers.length > 0);
       for (const nf of netFaces) {
         const fx = startX + nf.gx * (faceSize + gap);
         const fy = startY + nf.gy * (faceSize + gap);
@@ -4076,7 +4086,7 @@
         liveNetCtx.fillStyle = "#1e293b";
         liveNetCtx.fillRect(fx - 1, fy - 1, faceSize + 2, faceSize + 2);
 
-        for (const cb of cubelets) {
+        for (const cb of surfaceCubelets) {
           if (cb[nf.prop] !== nf.val) continue;
           const st = cb.stickers.find((s) => s.n[0] === nf.n[0] && s.n[1] === nf.n[1] && s.n[2] === nf.n[2]);
           if (!st) continue;
@@ -7633,7 +7643,7 @@
             if (typeof resetSolveTimer === "function") resetSolveTimer();
             if (typeof initSolvedCube === "function") initSolvedCube(cubeSize);
             if (typeof activeSlot !== "undefined") activeSlot = 0;
-            if (typeof renderSaveSlotsUI === "function") renderSaveSlotsUI();
+            if (typeof renderSaveSlotsUI === "function") renderSaveSlotsUI(true);
             if (typeof updateStatusUI === "function") updateStatusUI();
             drawCube();
             showToast("已清除存檔槽與盤面紀錄");
@@ -7938,7 +7948,7 @@
             if (dst === activeSlot && typeof switchSaveSlot === "function") {
               switchSaveSlot(dst);
             }
-            if (typeof renderSaveSlotsUI === "function") renderSaveSlotsUI();
+            if (typeof renderSaveSlotsUI === "function") renderSaveSlotsUI(true);
             if (slotCopyModal) slotCopyModal.classList.add("hidden");
             showToast(`已將 槽 ${slotCopySrcIdx + 1} 複製到 槽 ${dst + 1}！`);
           } catch (e) {
