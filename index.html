@@ -3382,7 +3382,12 @@
         }
       }
       if (dirty) {
-        drawCube();
+        const nowTs = performance.now();
+        const minInterval = cubeSize >= 6 ? 50 : (cubeSize >= 5 ? 40 : 30);
+        if (!window.__lastCubeVideoDrawTs || (nowTs - window.__lastCubeVideoDrawTs) >= minInterval) {
+          window.__lastCubeVideoDrawTs = nowTs;
+          drawCube();
+        }
       }
       if (anyActive) {
         cubeVideoRafId = requestAnimationFrame(stepCubeFaceVideos);
@@ -3614,38 +3619,62 @@
       ];
     }
 
-    function drawTexturedTriangle(ctx, img, sx0, sy0, sx1, sy1, sx2, sy2, dx0, dy0, dx1, dy1, dx2, dy2) {
-      const denom = (sx0 - sx2) * (sy1 - sy2) - (sx1 - sx2) * (sy0 - sy2);
+    const __faceTexCache = new WeakMap();
+    function getOptimizedFaceSource(img, maxDim) {
+      if (!img) return null;
+      // 影片 canvas 本身已維持 320px，直接回傳不重複拷貝
+      if (img.tagName === "CANVAS") return img;
+      const iw = img.naturalWidth || img.width || 0;
+      const ih = img.naturalHeight || img.height || 0;
+      if (iw <= maxDim && ih <= maxDim) return img;
+      let cached = __faceTexCache.get(img);
+      if (cached && cached.maxDim === maxDim) return cached.canvas;
+      const scale = maxDim / Math.max(iw, ih);
+      const cw = Math.max(64, Math.round(iw * scale));
+      const ch = Math.max(64, Math.round(ih * scale));
+      const c = document.createElement("canvas");
+      c.width = cw;
+      c.height = ch;
+      const cctx = c.getContext("2d");
+      cctx.imageSmoothingEnabled = true;
+      cctx.imageSmoothingQuality = "medium";
+      cctx.drawImage(img, 0, 0, cw, ch);
+      __faceTexCache.set(img, { maxDim, canvas: c });
+      return c;
+    }
+
+    function drawTexturedTriangle(ctx, img, sx0, sy0, sx1, sy1, sx2, sy2, dx0, dy0, dx1, dy1, dx2, dy2, cropX, cropY, cropW, cropH, padPx) {
+      const lx0 = sx0 - cropX, ly0 = sy0 - cropY;
+      const lx1 = sx1 - cropX, ly1 = sy1 - cropY;
+      const lx2 = sx2 - cropX, ly2 = sy2 - cropY;
+      const denom = (lx0 - lx2) * (ly1 - ly2) - (lx1 - lx2) * (ly0 - ly2);
       if (Math.abs(denom) < 1e-6) return;
 
       // 外擴微像素避免三角形接縫
+      const pad = padPx || 0.4;
       const cx = (dx0 + dx1 + dx2) / 3;
       const cy = (dy0 + dy1 + dy2) / 3;
-      const expand = (px, py) => {
-        const vx = px - cx, vy = py - cy;
-        const len = Math.hypot(vx, vy) || 1;
-        return [px + (vx / len) * 0.45, py + (vy / len) * 0.45];
-      };
-      const [e0x, e0y] = expand(dx0, dy0);
-      const [e1x, e1y] = expand(dx1, dy1);
-      const [e2x, e2y] = expand(dx2, dy2);
+      const v0x = dx0 - cx, v0y = dy0 - cy, l0 = Math.hypot(v0x, v0y) || 1;
+      const v1x = dx1 - cx, v1y = dy1 - cy, l1 = Math.hypot(v1x, v1y) || 1;
+      const v2x = dx2 - cx, v2y = dy2 - cy, l2 = Math.hypot(v2x, v2y) || 1;
 
-      const m11 = ((dx0 - dx2) * (sy1 - sy2) - (dx1 - dx2) * (sy0 - sy2)) / denom;
-      const m12 = ((dx1 - dx2) * (sx0 - sx2) - (dx0 - dx2) * (sx1 - sx2)) / denom;
-      const m21 = ((dy0 - dy2) * (sy1 - sy2) - (dy1 - dy2) * (sy0 - sy2)) / denom;
-      const m22 = ((dy1 - dy2) * (sx0 - sx2) - (dy0 - dy2) * (sx1 - sx2)) / denom;
-      const dx = dx2 - m11 * sx2 - m12 * sy2;
-      const dy = dy2 - m21 * sx2 - m22 * sy2;
+      const m11 = ((dx0 - dx2) * (ly1 - ly2) - (dx1 - dx2) * (ly0 - ly2)) / denom;
+      const m12 = ((dx1 - dx2) * (lx0 - lx2) - (dx0 - dx2) * (lx1 - lx2)) / denom;
+      const m21 = ((dy0 - dy2) * (ly1 - ly2) - (dy1 - dy2) * (ly0 - ly2)) / denom;
+      const m22 = ((dy1 - dy2) * (lx0 - lx2) - (dy0 - dy2) * (lx1 - lx2)) / denom;
+      const tx = dx2 - m11 * lx2 - m12 * ly2;
+      const ty = dy2 - m21 * lx2 - m22 * ly2;
 
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(e0x, e0y);
-      ctx.lineTo(e1x, e1y);
-      ctx.lineTo(e2x, e2y);
+      ctx.moveTo(dx0 + (v0x / l0) * pad, dy0 + (v0y / l0) * pad);
+      ctx.lineTo(dx1 + (v1x / l1) * pad, dy1 + (v1y / l1) * pad);
+      ctx.lineTo(dx2 + (v2x / l2) * pad, dy2 + (v2y / l2) * pad);
       ctx.closePath();
       ctx.clip();
-      ctx.transform(m11, m21, m12, m22, dx, dy);
-      ctx.drawImage(img, 0, 0);
+      ctx.transform(m11, m21, m12, m22, tx, ty);
+      // 僅取用該貼紙的小區塊，大幅減少高階魔方在 iOS Safari 上的貼圖取樣成本
+      ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
       ctx.restore();
     }
 
@@ -3716,64 +3745,85 @@
       const borderCol = isWood ? "#5c3a21" : (isGlass ? "rgba(226,232,240,0.55)" : "#0f172a");
       const effLineW = isWood ? lineW + 1.4 : (isRounded ? lineW + 0.9 : lineW);
 
-      for (const q of quads) {
-        cubeCtx.save();
-        if (isGlass) cubeCtx.globalAlpha = 0.62;
-        if (isRounded) {
-          cubeCtx.lineJoin = "round";
-        }
-        const img = faceImages[q.st.src];
-        if (blindCovered) {
-          cubeCtx.beginPath();
-          cubeCtx.moveTo(q.dTL[0], q.dTL[1]);
-          cubeCtx.lineTo(q.dTR[0], q.dTR[1]);
-          cubeCtx.lineTo(q.dBR[0], q.dBR[1]);
-          cubeCtx.lineTo(q.dBL[0], q.dBL[1]);
-          cubeCtx.closePath();
-          cubeCtx.fillStyle = "#334155";
-          cubeCtx.fill();
-        } else if (prefs.colorMode === "photo" && img && img.complete && img.naturalWidth > 0) {
-          const tileW = img.naturalWidth / cubeSize;
-          const tileH = img.naturalHeight / cubeSize;
-          const sx0 = q.st.c * tileW;
-          const sy0 = q.st.r * tileH;
-          const sx1 = sx0 + tileW;
-          const sy1 = sy0 + tileH;
-          drawTexturedTriangle(cubeCtx, img, sx0, sy0, sx1, sy0, sx1, sy1, q.dTL[0], q.dTL[1], q.dTR[0], q.dTR[1], q.dBR[0], q.dBR[1]);
-          drawTexturedTriangle(cubeCtx, img, sx0, sy0, sx1, sy1, sx0, sy1, q.dTL[0], q.dTL[1], q.dBR[0], q.dBR[1], q.dBL[0], q.dBL[1]);
-        } else {
-          cubeCtx.beginPath();
-          cubeCtx.moveTo(q.dTL[0], q.dTL[1]);
-          cubeCtx.lineTo(q.dTR[0], q.dTR[1]);
-          cubeCtx.lineTo(q.dBR[0], q.dBR[1]);
-          cubeCtx.lineTo(q.dBL[0], q.dBL[1]);
-          cubeCtx.closePath();
-          cubeCtx.fillStyle = MACARON_FACE_COLORS[q.st.src] || "#334155";
-          cubeCtx.fill();
-        }
+      const texMaxDim = cubeSize >= 6 ? 288 : (cubeSize >= 5 ? 360 : 480);
+      const triPad = cubeSize >= 6 ? 0.35 : 0.45;
+      const isPhotoMode = prefs.colorMode === "photo" && !blindCovered;
+      cubeCtx.save();
+      if (isGlass) cubeCtx.globalAlpha = 0.62;
+      if (isRounded) cubeCtx.lineJoin = "round";
+      cubeCtx.lineWidth = effLineW;
+      cubeCtx.strokeStyle = borderCol;
 
-        cubeCtx.beginPath();
-        cubeCtx.moveTo(q.dTL[0], q.dTL[1]);
-        cubeCtx.lineTo(q.dTR[0], q.dTR[1]);
-        cubeCtx.lineTo(q.dBR[0], q.dBR[1]);
-        cubeCtx.lineTo(q.dBL[0], q.dBL[1]);
-        cubeCtx.closePath();
-        cubeCtx.lineWidth = effLineW;
-        cubeCtx.strokeStyle = borderCol;
-        cubeCtx.stroke();
-        cubeCtx.restore();
-
-        if (blindCovered) {
-          const mx = (q.dTL[0] + q.dTR[0] + q.dBR[0] + q.dBL[0]) / 4;
-          const my = (q.dTL[1] + q.dTR[1] + q.dBR[1] + q.dBL[1]) / 4;
-          const fSize = Math.max(8, Math.round((w / cubeSize) * 0.24));
-          cubeCtx.font = `bold ${fSize}px -apple-system, sans-serif`;
-          cubeCtx.textAlign = "center";
-          cubeCtx.textBaseline = "middle";
-          cubeCtx.fillStyle = "#94a3b8";
-          cubeCtx.fillText("?", mx, my);
+      // 靜態預抓每個面的縮圖來源，避免高階每格重複縮放原圖
+      const drawTexMap = {};
+      if (isPhotoMode) {
+        for (const k of ["pz", "nz", "px", "nx", "py", "ny"]) {
+          const rawImg = faceImages[k];
+          if (rawImg && rawImg.complete && rawImg.naturalWidth > 0) {
+            drawTexMap[k] = getOptimizedFaceSource(rawImg, texMaxDim);
+          }
         }
       }
+
+      if (blindCovered) {
+        cubeCtx.fillStyle = "#334155";
+        cubeCtx.beginPath();
+        for (const q of quads) {
+          cubeCtx.moveTo(q.dTL[0], q.dTL[1]);
+          cubeCtx.lineTo(q.dTR[0], q.dTR[1]);
+          cubeCtx.lineTo(q.dBR[0], q.dBR[1]);
+          cubeCtx.lineTo(q.dBL[0], q.dBL[1]);
+          cubeCtx.closePath();
+        }
+        cubeCtx.fill();
+        cubeCtx.stroke();
+        const fSize = Math.max(8, Math.round((w / cubeSize) * 0.24));
+        cubeCtx.font = `bold ${fSize}px -apple-system, sans-serif`;
+        cubeCtx.textAlign = "center";
+        cubeCtx.textBaseline = "middle";
+        cubeCtx.fillStyle = "#94a3b8";
+        for (const q of quads) {
+          const mx = (q.dTL[0] + q.dTR[0] + q.dBR[0] + q.dBL[0]) / 4;
+          const my = (q.dTL[1] + q.dTR[1] + q.dBR[1] + q.dBL[1]) / 4;
+          cubeCtx.fillText("?", mx, my);
+        }
+      } else {
+        for (const q of quads) {
+          const tex = isPhotoMode ? drawTexMap[q.st.src] : null;
+          if (tex) {
+            const twSrc = tex.width || tex.naturalWidth;
+            const thSrc = tex.height || tex.naturalHeight;
+            const tileW = twSrc / cubeSize;
+            const tileH = thSrc / cubeSize;
+            const sx0 = q.st.c * tileW;
+            const sy0 = q.st.r * tileH;
+            const sx1 = sx0 + tileW;
+            const sy1 = sy0 + tileH;
+            drawTexturedTriangle(cubeCtx, tex, sx0, sy0, sx1, sy0, sx1, sy1, q.dTL[0], q.dTL[1], q.dTR[0], q.dTR[1], q.dBR[0], q.dBR[1], sx0, sy0, tileW, tileH, triPad);
+            drawTexturedTriangle(cubeCtx, tex, sx0, sy0, sx1, sy1, sx0, sy1, q.dTL[0], q.dTL[1], q.dBR[0], q.dBR[1], q.dBL[0], q.dBL[1], sx0, sy0, tileW, tileH, triPad);
+          } else {
+            cubeCtx.beginPath();
+            cubeCtx.moveTo(q.dTL[0], q.dTL[1]);
+            cubeCtx.lineTo(q.dTR[0], q.dTR[1]);
+            cubeCtx.lineTo(q.dBR[0], q.dBR[1]);
+            cubeCtx.lineTo(q.dBL[0], q.dBL[1]);
+            cubeCtx.closePath();
+            cubeCtx.fillStyle = MACARON_FACE_COLORS[q.st.src] || "#334155";
+            cubeCtx.fill();
+          }
+        }
+        // 所有貼紙框線合併成單一次 stroke()，大幅降低高階繪圖呼叫次數
+        cubeCtx.beginPath();
+        for (const q of quads) {
+          cubeCtx.moveTo(q.dTL[0], q.dTL[1]);
+          cubeCtx.lineTo(q.dTR[0], q.dTR[1]);
+          cubeCtx.lineTo(q.dBR[0], q.dBR[1]);
+          cubeCtx.lineTo(q.dBL[0], q.dBL[1]);
+          cubeCtx.closePath();
+        }
+        cubeCtx.stroke();
+      }
+      cubeCtx.restore();
       if (prefs.showCoords && !blindCovered && typeof viewerToWorldAxis === "function") {
         const wR = viewerToWorldAxis(1, 0, 0);
         const wU = viewerToWorldAxis(0, 1, 0);
