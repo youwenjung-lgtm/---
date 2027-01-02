@@ -5629,6 +5629,16 @@
         const targetFace = pendingFaceKey;
         clearFaceVideo(targetFace);
 
+        const faceShort = FACE_META[targetFace].customTitle.split("・")[0];
+        const mb = file.size ? (file.size / (1024 * 1024)) : 0;
+        const loadLbl = document.getElementById("label_" + targetFace);
+        if (loadLbl) loadLbl.textContent = `${faceShort}・⏳載入中`;
+        if (mb >= 30) {
+          showToast(`正在載入影片（約 ${mb.toFixed(0)} MB），檔案較大請稍等幾秒…`);
+        } else {
+          showToast(`正在載入「${faceShort}面」影片…`);
+        }
+
         const url = URL.createObjectURL(file);
         const v = document.createElement("video");
         v.src = url;
@@ -5669,8 +5679,15 @@
 
         v.addEventListener("loadeddata", () => {
           applyVideoFrame();
-          showToast(`已載入影片到「${FACE_META[targetFace].customTitle.split("・")[0]}面」`);
+          showToast(`已載入影片到「${faceShort}面」`);
         }, { once: true });
+
+        v.addEventListener("error", () => {
+          if (loadLbl) loadLbl.textContent = `${faceShort}・讀取失敗`;
+          showToast(`「${faceShort}面」影片讀取失敗，建議換成較小的 MP4/MOV 試試`);
+        }, { once: true });
+
+        try { v.load(); } catch (_) {}
 
         // 趁使用者點擊上傳手勢先解鎖播放能力，若該面當下不完整會立刻在 syncCubeFaceVideos() 中停格
         v.play().then(() => {
