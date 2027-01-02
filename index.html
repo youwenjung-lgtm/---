@@ -454,12 +454,44 @@
     }
     /* 純手勢操作區（一指轉方塊、兩指換角度／縮放） */
     .cube-arena {
+      position: relative;
       display: flex;
       align-items: center;
       justify-content: center;
       width: 100%;
       max-width: 340px;
       aspect-ratio: 1 / 1;
+    }
+    .cube-gl-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+      border-radius: 12px;
+      background: radial-gradient(circle at 50% 42%, #263449 0%, #0f172a 78%);
+      z-index: 1;
+    }
+    body.theme-light .cube-gl-canvas {
+      background: radial-gradient(circle at 50% 42%, #f8fafc 0%, #e2e8f0 82%);
+    }
+    .stage-card.zoom-mode .cube-gl-canvas {
+      width: min(100vw, calc(100dvh - 98px - env(safe-area-inset-bottom)));
+      height: min(100vw, calc(100dvh - 98px - env(safe-area-inset-bottom)));
+      max-width: 100vw;
+      max-height: calc(100dvh - 98px - env(safe-area-inset-bottom));
+      inset: auto;
+      background: #000000 !important;
+      border-radius: 0;
+    }
+    .cube-arena.gl-active .cube-canvas {
+      position: relative;
+      z-index: 2;
+      background: transparent !important;
+    }
+    .cube-arena:not(.gl-active) .cube-gl-canvas {
+      display: none;
     }
     .arrow-strip-h {
       grid-column: 2;
@@ -1926,7 +1958,8 @@
           <button type="button" id="specialActionBtn" class="btn btn-gold" style="flex:1; padding:5px 8px; font-size:12px;">繼續</button>
         </div>
       </div>
-      <div class="cube-arena">
+      <div class="cube-arena" id="cubeArenaBox">
+        <canvas id="cubeGlCanvas" class="cube-gl-canvas" width="320" height="320" aria-hidden="true"></canvas>
         <canvas id="cubeCanvas" class="cube-canvas" width="320" height="320"></canvas>
       </div>
 
@@ -3385,7 +3418,7 @@
       }
       if (dirty) {
         const nowTs = performance.now();
-        const minInterval = cubeSize >= 6 ? 50 : (cubeSize >= 5 ? 40 : 30);
+        const minInterval = (cubeGL && cubeGL.enabled) ? 28 : (cubeSize >= 6 ? 50 : (cubeSize >= 5 ? 40 : 30));
         if (!window.__lastCubeVideoDrawTs || (nowTs - window.__lastCubeVideoDrawTs) >= minInterval) {
           window.__lastCubeVideoDrawTs = nowTs;
           drawCube();
@@ -3519,7 +3552,12 @@
       });
     }
 
-    function saveState() {
+    let __saveStateTimerId = 0;
+    function flushSaveStateNow() {
+      if (__saveStateTimerId) {
+        clearTimeout(__saveStateTimerId);
+        __saveStateTimerId = 0;
+      }
       try {
         const payload = JSON.stringify({
           cubeSize,
@@ -3539,8 +3577,21 @@
         localStorage.setItem(slotKey(activeSlot), payload);
         localStorage.setItem(STORAGE_STATE_KEY, payload);
       } catch (e) {}
-      renderSaveSlotsUI(true);
+      __slotLabelCache[activeSlot] = formatSlotPillLabel(activeSlot, cubeSize, userMoveCount);
+      renderSaveSlotsUI(false);
     }
+    function saveState(immediate) {
+      if (immediate) {
+        flushSaveStateNow();
+        return;
+      }
+      if (__saveStateTimerId) clearTimeout(__saveStateTimerId);
+      __saveStateTimerId = setTimeout(flushSaveStateNow, 200);
+    }
+    window.addEventListener("pagehide", () => { if (__saveStateTimerId) flushSaveStateNow(); });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && __saveStateTimerId) flushSaveStateNow();
+    });
 
     function loadState() {
       try {
@@ -3697,6 +3748,279 @@
       ctx.restore();
     }
 
+    // === 原生輕量 WebGL 3D 渲染器（零外部套件、100% 離線可用，失敗時自動退回 Canvas 2D） ===
+    const cubeGlCanvas = document.getElementById("cubeGlCanvas");
+    const cubeArenaBox = document.getElementById("cubeArenaBox");
+    const FACE_ORDER = ["pz", "nz", "px", "nx", "py", "ny"];
+    const cubeGL = (() => {
+      if (!cubeGlCanvas) return null;
+      const attrs = { alpha: true, antialias: true, depth: true, preserveDrawingBuffer: false, powerPreference: "high-performance" };
+      const gl = cubeGlCanvas.getContext("webgl", attrs) || cubeGlCanvas.getContext("experimental-webgl", attrs);
+      if (!gl) return null;
+
+      const vsSrc = `
+        attribute vec3 aPos;
+        attribute vec2 aUV;
+        attribute vec4 aCol;
+        uniform float uScaleX;
+        uniform float uScaleY;
+        uniform float uCamDist;
+        varying vec2 vUV;
+        varying vec4 vCol;
+        void main() {
+          float w = max(0.5, uCamDist - aPos.z);
+          float zNdc = clamp(-aPos.z / 4.5, -0.98, 0.98);
+          gl_Position = vec4(aPos.x * uScaleX, aPos.y * uScaleY, zNdc * w, w);
+          vUV = aUV;
+          vCol = aCol;
+        }
+      `;
+      const fsSrc = `
+        precision mediump float;
+        uniform sampler2D uTex;
+        uniform float uUseTex;
+        uniform float uAlpha;
+        varying vec2 vUV;
+        varying vec4 vCol;
+        void main() {
+          if (uUseTex > 0.5) {
+            vec4 tc = texture2D(uTex, vUV);
+            gl_FragColor = vec4(tc.rgb, tc.a * uAlpha);
+          } else {
+            gl_FragColor = vec4(vCol.rgb, vCol.a * uAlpha);
+          }
+        }
+      `;
+      function compile(type, code) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, code);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) return null;
+        return s;
+      }
+      const vs = compile(gl.VERTEX_SHADER, vsSrc);
+      const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+      if (!vs || !fs) return null;
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+      gl.useProgram(prog);
+
+      const aPos = gl.getAttribLocation(prog, "aPos");
+      const aUV = gl.getAttribLocation(prog, "aUV");
+      const aCol = gl.getAttribLocation(prog, "aCol");
+      const uScaleX = gl.getUniformLocation(prog, "uScaleX");
+      const uScaleY = gl.getUniformLocation(prog, "uScaleY");
+      const uCamDist = gl.getUniformLocation(prog, "uCamDist");
+      const uUseTex = gl.getUniformLocation(prog, "uUseTex");
+      const uTex = gl.getUniformLocation(prog, "uTex");
+      const uAlpha = gl.getUniformLocation(prog, "uAlpha");
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      const STRIDE = 9 * 4;
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, STRIDE, 0);
+      gl.enableVertexAttribArray(aUV);
+      gl.vertexAttribPointer(aUV, 2, gl.FLOAT, false, STRIDE, 3 * 4);
+      gl.enableVertexAttribArray(aCol);
+      gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, STRIDE, 5 * 4);
+
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.uniform1i(uTex, 0);
+
+      const texMap = {};
+      const texSourceRef = {};
+      const texVideoTime = {};
+      for (const k of FACE_ORDER) {
+        const t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        texMap[k] = t;
+      }
+
+      const state = {
+        gl, prog, buf, uScaleX, uScaleY, uCamDist, uUseTex, uAlpha,
+        texMap, texSourceRef, texVideoTime,
+        enabled: true,
+        lost: false,
+        vbuf: new Float32Array(12000),
+        lbuf: new Float32Array(16000)
+      };
+
+      cubeGlCanvas.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();
+        state.lost = true;
+        state.enabled = false;
+        if (cubeArenaBox) cubeArenaBox.classList.remove("gl-active");
+      }, false);
+
+      return state;
+    })();
+
+    function hexToRgb01(hex) {
+      const h = (hex || "#334155").replace("#", "");
+      if (h.length === 3) {
+        return [
+          parseInt(h[0] + h[0], 16) / 255,
+          parseInt(h[1] + h[1], 16) / 255,
+          parseInt(h[2] + h[2], 16) / 255
+        ];
+      }
+      const n = parseInt(h, 16);
+      if (Number.isNaN(n)) return [0.2, 0.25, 0.33];
+      return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    }
+
+    function syncWebGLFaceTexture(faceKey) {
+      if (!cubeGL) return false;
+      const img = faceImages[faceKey];
+      if (!img || !img.complete || !(img.naturalWidth > 0 || img.width > 0)) return false;
+      const { gl, texMap, texSourceRef, texVideoTime } = cubeGL;
+      gl.bindTexture(gl.TEXTURE_2D, texMap[faceKey]);
+      const isVidCanvas = img.tagName === "CANVAS" && faceVideos[faceKey];
+      if (isVidCanvas) {
+        const vt = faceVideos[faceKey].lastTime;
+        if (texSourceRef[faceKey] !== img || texVideoTime[faceKey] !== vt) {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          texSourceRef[faceKey] = img;
+          texVideoTime[faceKey] = vt;
+        }
+      } else if (texSourceRef[faceKey] !== img) {
+        const opt = getOptimizedFaceSource(img, 512) || img;
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, opt);
+        texSourceRef[faceKey] = img;
+        texVideoTime[faceKey] = -1;
+      }
+      return true;
+    }
+
+    function renderCubeWebGL(quads, w, h, scale, camDist, isPhotoMode, isGlass, borderColHex) {
+      if (!cubeGL || !cubeGL.enabled || cubeGL.lost) return false;
+      const { gl, buf, uScaleX, uScaleY, uCamDist, uUseTex, uAlpha, texMap } = cubeGL;
+
+      if (cubeGlCanvas.width !== w || cubeGlCanvas.height !== h) {
+        cubeGlCanvas.width = w;
+        cubeGlCanvas.height = h;
+      }
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(cubeGL.prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.uniform1f(uScaleX, scale / (w * 0.5));
+      gl.uniform1f(uScaleY, scale / (h * 0.5));
+      gl.uniform1f(uCamDist, camDist);
+      gl.uniform1f(uAlpha, isGlass ? 0.62 : 1.0);
+
+      // 依面分組（照片模式每面只綁一次貼圖，GPU 一口氣畫完所有該面貼紙）
+      const byFace = {};
+      const solidQuads = [];
+      for (const q of quads) {
+        if (isPhotoMode && faceImages[q.st.src] && faceImages[q.st.src].complete) {
+          if (!byFace[q.st.src]) byFace[q.st.src] = [];
+          byFace[q.st.src].push(q);
+        } else {
+          solidQuads.push(q);
+        }
+      }
+
+      const pushVert = (arr, ptr, p, u, v, r, g, b, a) => {
+        arr[ptr++] = p[0]; arr[ptr++] = p[1]; arr[ptr++] = p[2];
+        arr[ptr++] = u; arr[ptr++] = v;
+        arr[ptr++] = r; arr[ptr++] = g; arr[ptr++] = b; arr[ptr++] = a;
+        return ptr;
+      };
+
+      // 繪製照片/影片貼紙
+      if (isPhotoMode) {
+        gl.uniform1f(uUseTex, 1.0);
+        const invN = 1 / cubeSize;
+        for (const fk of FACE_ORDER) {
+          const list = byFace[fk];
+          if (!list || list.length === 0) continue;
+          if (!syncWebGLFaceTexture(fk)) {
+            solidQuads.push(...list);
+            continue;
+          }
+          const needed = list.length * 6 * 9;
+          if (cubeGL.vbuf.length < needed) cubeGL.vbuf = new Float32Array(needed + 4096);
+          const vb = cubeGL.vbuf;
+          let p = 0;
+          for (const q of list) {
+            const u0 = q.st.c * invN, v0 = q.st.r * invN;
+            const u1 = u0 + invN, v1 = v0 + invN;
+            p = pushVert(vb, p, q.pTL, u0, v0, 1, 1, 1, 1);
+            p = pushVert(vb, p, q.pTR, u1, v0, 1, 1, 1, 1);
+            p = pushVert(vb, p, q.pBR, u1, v1, 1, 1, 1, 1);
+            p = pushVert(vb, p, q.pTL, u0, v0, 1, 1, 1, 1);
+            p = pushVert(vb, p, q.pBR, u1, v1, 1, 1, 1, 1);
+            p = pushVert(vb, p, q.pBL, u0, v1, 1, 1, 1, 1);
+          }
+          gl.bindTexture(gl.TEXTURE_2D, texMap[fk]);
+          gl.bufferData(gl.ARRAY_BUFFER, vb.subarray(0, p), gl.DYNAMIC_DRAW);
+          gl.drawArrays(gl.TRIANGLES, 0, p / 9);
+        }
+      }
+
+      // 繪製純色 / 馬卡龍 / 盲解貼紙
+      if (solidQuads.length > 0) {
+        gl.uniform1f(uUseTex, 0.0);
+        const needed = solidQuads.length * 6 * 9;
+        if (cubeGL.vbuf.length < needed) cubeGL.vbuf = new Float32Array(needed + 4096);
+        const vb = cubeGL.vbuf;
+        let p = 0;
+        for (const q of solidQuads) {
+          const hex = blindCovered ? "#334155" : (MACARON_FACE_COLORS[q.st.src] || "#334155");
+          const [r, g, b] = hexToRgb01(hex);
+          p = pushVert(vb, p, q.pTL, 0, 0, r, g, b, 1);
+          p = pushVert(vb, p, q.pTR, 0, 0, r, g, b, 1);
+          p = pushVert(vb, p, q.pBR, 0, 0, r, g, b, 1);
+          p = pushVert(vb, p, q.pTL, 0, 0, r, g, b, 1);
+          p = pushVert(vb, p, q.pBR, 0, 0, r, g, b, 1);
+          p = pushVert(vb, p, q.pBL, 0, 0, r, g, b, 1);
+        }
+        gl.bufferData(gl.ARRAY_BUFFER, vb.subarray(0, p), gl.DYNAMIC_DRAW);
+        gl.drawArrays(gl.TRIANGLES, 0, p / 9);
+      }
+
+      // 繪製所有貼紙框線（單一 gl.LINES 批次繪圖）
+      const lineNeeded = quads.length * 8 * 9;
+      if (cubeGL.lbuf.length < lineNeeded) cubeGL.lbuf = new Float32Array(lineNeeded + 4096);
+      const lb = cubeGL.lbuf;
+      const [br, bg, bb] = hexToRgb01(borderColHex === "rgba(226,232,240,0.55)" ? "#e2e8f0" : borderColHex);
+      const ba = isGlass ? 0.55 : 1.0;
+      const zEps = 0.004;
+      let lp = 0;
+      const pushLine = (a, b) => {
+        lb[lp++] = a[0]; lb[lp++] = a[1]; lb[lp++] = a[2] + zEps;
+        lb[lp++] = 0; lb[lp++] = 0;
+        lb[lp++] = br; lb[lp++] = bg; lb[lp++] = bb; lb[lp++] = ba;
+        lb[lp++] = b[0]; lb[lp++] = b[1]; lb[lp++] = b[2] + zEps;
+        lb[lp++] = 0; lb[lp++] = 0;
+        lb[lp++] = br; lb[lp++] = bg; lb[lp++] = bb; lb[lp++] = ba;
+      };
+      for (const q of quads) {
+        pushLine(q.pTL, q.pTR);
+        pushLine(q.pTR, q.pBR);
+        pushLine(q.pBR, q.pBL);
+        pushLine(q.pBL, q.pTL);
+      }
+      gl.uniform1f(uUseTex, 0.0);
+      gl.uniform1f(uAlpha, 1.0);
+      gl.bufferData(gl.ARRAY_BUFFER, lb.subarray(0, lp), gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.LINES, 0, lp / 9);
+      return true;
+    }
+
     function drawCube() {
       const w = cubeCanvas.width;
       const h = cubeCanvas.height;
@@ -3746,6 +4070,7 @@
             cb,
             st,
             avgZ,
+            pTL, pTR, pBR, pBL,
             dTL: proj(pTL),
             dTR: proj(pTR),
             dBR: proj(pBR),
@@ -3764,9 +4089,25 @@
       const borderCol = isWood ? "#5c3a21" : (isGlass ? "rgba(226,232,240,0.55)" : "#0f172a");
       const effLineW = isWood ? lineW + 1.4 : (isRounded ? lineW + 0.9 : lineW);
 
+      const isPhotoMode = prefs.colorMode === "photo" && !blindCovered;
+      const glOk = renderCubeWebGL(quads, w, h, scale, camDist, isPhotoMode, isGlass, borderCol);
+      if (cubeArenaBox) cubeArenaBox.classList.toggle("gl-active", glOk);
+      if (glOk) {
+        if (blindCovered) {
+          const fSize = Math.max(8, Math.round((w / cubeSize) * 0.24));
+          cubeCtx.font = `bold ${fSize}px -apple-system, sans-serif`;
+          cubeCtx.textAlign = "center";
+          cubeCtx.textBaseline = "middle";
+          cubeCtx.fillStyle = "#94a3b8";
+          for (const q of quads) {
+            const mx = (q.dTL[0] + q.dTR[0] + q.dBR[0] + q.dBL[0]) / 4;
+            const my = (q.dTL[1] + q.dTR[1] + q.dBR[1] + q.dBL[1]) / 4;
+            cubeCtx.fillText("?", mx, my);
+          }
+        }
+      } else {
       const texMaxDim = cubeSize >= 6 ? 288 : (cubeSize >= 5 ? 360 : 480);
       const triPad = cubeSize >= 6 ? 0.35 : 0.45;
-      const isPhotoMode = prefs.colorMode === "photo" && !blindCovered;
       cubeCtx.save();
       if (isGlass) cubeCtx.globalAlpha = 0.62;
       if (isRounded) cubeCtx.lineJoin = "round";
@@ -3848,6 +4189,7 @@
         cubeCtx.stroke();
       }
       cubeCtx.restore();
+      }
       if (prefs.showCoords && !blindCovered && typeof viewerToWorldAxis === "function") {
         const wR = viewerToWorldAxis(1, 0, 0);
         const wU = viewerToWorldAxis(0, 1, 0);
@@ -3885,7 +4227,13 @@
           const sx = w / 2 + vx * k;
           const sy = h / 2 - vy * k;
           const isLit = activeNextPill && label === activeNextPill;
-          const tw = cubeCtx.measureText(label).width;
+          const twKey = fontSize + "|" + label;
+          let tw = window.__coordTwCache ? window.__coordTwCache[twKey] : undefined;
+          if (tw === undefined) {
+            if (!window.__coordTwCache) window.__coordTwCache = {};
+            tw = cubeCtx.measureText(label).width;
+            window.__coordTwCache[twKey] = tw;
+          }
           const pw = tw + (isLit ? 11 : 8);
           const ph = fontSize + (isLit ? 7 : 5);
           const rx = sx - pw / 2;
@@ -5137,6 +5485,7 @@
     const zoomEcoToggleBtn = document.getElementById("zoomEcoToggleBtn");
     function updateZoomEcoBtnUI() {
       if (!zoomEcoToggleBtn) return;
+      if (prefs && typeof prefs.zoomEcoCanvas !== 'boolean') prefs.zoomEcoCanvas = true;
       const eco = !!(prefs && prefs.zoomEcoCanvas);
       zoomEcoToggleBtn.textContent = eco ? "🔋 省電 420" : "🔋 畫質 520";
       zoomEcoToggleBtn.classList.toggle("active", eco);
@@ -5165,7 +5514,7 @@
       const dock = document.getElementById("zoomMacroDock");
       if (dock) dock.classList.toggle("hidden", !zoomed);
       zoomToggleBtn.textContent = zoomed ? "✕ 退出放大" : "🔍 放大解題";
-      const targetRes = zoomed ? ((prefs && prefs.zoomEcoCanvas) ? 420 : 520) : 320;
+      const targetRes = zoomed ? ((prefs && prefs.zoomEcoCanvas === false) ? 520 : 420) : 320;
       cubeCanvas.width = targetRes;
       cubeCanvas.height = targetRes;
       if (zoomed) {
